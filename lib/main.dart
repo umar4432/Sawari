@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
@@ -3487,13 +3488,25 @@ class _PassengerRideNeedScreenState extends State<PassengerRideNeedScreen> {
     ('Shared Ride (1 seat)', Icons.people_alt_rounded, 'Share the trip and save more'),
     ('Parcel Delivery', Icons.inventory_2_rounded, 'Send a parcel safely'),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).clearSnackBars();
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: const Color(0xFF06110D),
     appBar: AppBar(backgroundColor: Colors.transparent, foregroundColor: Colors.white, elevation: 0, leading: IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back_rounded)), title: const Text('What ride do you need?', style: TextStyle(fontWeight: FontWeight.w900))),
     body: SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(18, 12, 18, 22), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Text('Choose the service that fits your trip.', style: TextStyle(color: Colors.white60, fontSize: 14)), const SizedBox(height: 24),
-      ...options.map((o) => Padding(padding: const EdgeInsets.only(bottom: 14), child: _option(o.$1, o.$2, o.$3))), const Spacer(),
+      Expanded(child: SingleChildScrollView(child: Column(children: options.map((o) => Padding(padding: const EdgeInsets.only(bottom: 14), child: _option(o.$1, o.$2, o.$3))).toList()))),
+      const SizedBox(height: 12),
       SizedBox(width: double.infinity, height: 56, child: ElevatedButton.icon(onPressed: () => Navigator.pop(context, selected), icon: const Icon(Icons.arrow_forward_rounded), label: const Text('Next', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)), style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFB7FF18), foregroundColor: const Color(0xFF06110D), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)))))
     ]))),
   );
@@ -3508,15 +3521,36 @@ class PassengerFareScreen extends StatefulWidget {
 class _PassengerFareScreenState extends State<PassengerFareScreen> {
   final controller = TextEditingController();
   @override void dispose() { controller.dispose(); super.dispose(); }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).clearSnackBars();
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: const Color(0xFF06110D),
     appBar: AppBar(backgroundColor: Colors.transparent, foregroundColor: Colors.white, elevation: 0, leading: IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back_rounded)), title: const Text('Set Your Fare', style: TextStyle(fontWeight: FontWeight.w900))),
-    body: SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(18, 12, 18, 22), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Container(width: double.infinity, padding: const EdgeInsets.all(17), decoration: BoxDecoration(color: const Color(0xFF10221C), borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0x335EFF9A))), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(widget.pickup, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)), const Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Icon(Icons.more_vert_rounded, color: Color(0xFFB7FF18), size: 18)), Text(widget.destination, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)), const SizedBox(height: 12), Text(widget.rideType, style: const TextStyle(color: Color(0xFFB7FF18), fontWeight: FontWeight.w800))])),
-      const SizedBox(height: 24), const Text('Your offer', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)), const SizedBox(height: 7), const Text('Set the fare you are comfortable offering to drivers.', style: TextStyle(color: Colors.white60, fontSize: 13)), const SizedBox(height: 14),
-      TextField(controller: controller, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w900), decoration: InputDecoration(prefixText: 'Rs. ', prefixStyle: const TextStyle(color: Color(0xFFB7FF18), fontSize: 23, fontWeight: FontWeight.w900), hintText: '0', hintStyle: const TextStyle(color: Colors.white24, fontSize: 25), filled: true, fillColor: const Color(0xFF10221C), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: const BorderSide(color: Color(0x335EFF9A))), focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: const BorderSide(color: Color(0xFFB7FF18), width: 1.5)))),
-      const Spacer(), SizedBox(width: double.infinity, height: 58, child: ElevatedButton.icon(onPressed: () { final fare = double.tryParse(controller.text.trim()); if (fare == null || fare <= 0) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Valid fare enter karo.'))); return; } Navigator.pop(context, controller.text.trim()); }, icon: const Icon(Icons.search_rounded), label: const Text('Find Ride', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)), style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFB7FF18), foregroundColor: const Color(0xFF06110D), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)))))
+    body: SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(18, 12, 18, 18), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Expanded(
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(width: double.infinity, padding: const EdgeInsets.all(17), decoration: BoxDecoration(color: const Color(0xFF10221C), borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0x335EFF9A))), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(widget.pickup, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)), const Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Icon(Icons.more_vert_rounded, color: Color(0xFFB7FF18), size: 18)), Text(widget.destination, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)), const SizedBox(height: 12), Text(widget.rideType, style: const TextStyle(color: Color(0xFFB7FF18), fontWeight: FontWeight.w800))])),
+              const SizedBox(height: 24), const Text('Your offer', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)), const SizedBox(height: 7), const Text('Set the fare you are comfortable offering to drivers.', style: TextStyle(color: Colors.white60, fontSize: 13)), const SizedBox(height: 14),
+              TextField(controller: controller, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w900), decoration: InputDecoration(prefixText: 'Rs. ', prefixStyle: const TextStyle(color: Color(0xFFB7FF18), fontSize: 23, fontWeight: FontWeight.w900), hintText: '0', hintStyle: const TextStyle(color: Colors.white24, fontSize: 25), filled: true, fillColor: const Color(0xFF10221C), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: const BorderSide(color: Color(0x335EFF9A))), focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: const BorderSide(color: Color(0xFFB7FF18), width: 1.5)))),
+              const SizedBox(height: 16),
+            ],
+          ),
+        ),
+      ),
+      SizedBox(width: double.infinity, height: 58, child: ElevatedButton.icon(onPressed: () { final fare = double.tryParse(controller.text.trim()); if (fare == null || fare <= 0) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Valid fare enter karo.'))); return; } Navigator.pop(context, controller.text.trim()); }, icon: const Icon(Icons.search_rounded), label: const Text('Find Ride', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)), style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFB7FF18), foregroundColor: const Color(0xFF06110D), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)))))
     ]))),
   );
 }
@@ -3755,7 +3789,7 @@ class _HomeScreenState
     extends State<HomeScreen> {
   // Paste your Google Places/Routes web-service API key here on your own computer.
   // Do not share this key publicly. For production, call these APIs through a backend.
-  static const String _googleMapsWebServiceApiKey = 'AIzaSyCIxzBVjq9KscXdWSiLVV9Zt0O4aJtKhns';
+  static const String _googleMapsWebServiceApiKey = 'AIzaSyCPodCcXD8RL73Z0pwQ3kHhe-Nj9nUaowM';
 
   Timer? _placesDebounce;
   bool _placesLoading = false;
@@ -3808,11 +3842,21 @@ class _HomeScreenState
   bool demoRideAccepted = false;
   bool demoRideCompleted = false;
   bool passengerSearchExpanded = false;
+  bool is3DNavigationMode = true;
+  List<LatLng> currentRoutePoints = [];
+  LatLng? _lastAnimatedPosition;
+  LatLng? _lastRouteFetchPosition;
 
   String selectedRole = 'Passenger';
   String selectedRide = 'Ride';
 
   String? activeRideId;
+  String driverRidePhase = 'heading_to_pickup';
+  Map<String, dynamic>? activeRideData;
+
+  Timer? _etaTimer;
+  int _etaRemainingSeconds = 105;
+  StreamSubscription<Position>? _positionSubscription;
 
   User? get currentUser =>
       auth.currentUser;
@@ -3825,122 +3869,143 @@ class _HomeScreenState
     required String label,
     required Color backgroundColor,
     required Color textColor,
-    IconData? icon,
-    double width = 46,
+    bool isCar = false,
+    double width = 48,
     double height = 56,
   }) async {
-    final ui.PictureRecorder pictureRecorder = ui.PictureRecorder();
-    final Canvas canvas = Canvas(pictureRecorder);
+    try {
+      final ui.PictureRecorder pictureRecorder = ui.PictureRecorder();
+      final Canvas canvas = Canvas(pictureRecorder);
 
-    final double cx = width / 2;
-    final double cy = 18;
-    final double radius = 14;
-    final double tipY = height - 5;
+      final double cx = width / 2;
+      final double cy = 18;
+      final double radius = 14;
+      final double tipY = height - 6;
 
-    // Ground Shadow under tip
-    final Paint shadowPaint = Paint()
-      ..color = Colors.black26
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2);
-    canvas.drawOval(
-      Rect.fromCenter(center: Offset(cx, tipY + 2), width: 12, height: 4),
-      shadowPaint,
-    );
+      // Ground Shadow under tip
+      final Paint shadowPaint = Paint()
+        ..color = Colors.black38
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2);
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset(cx, tipY + 2), width: 12, height: 4),
+        shadowPaint,
+      );
 
-    // Teardrop Pin Path
-    final Path pinPath = Path();
-    pinPath.moveTo(cx - 12, cy + 8);
-    pinPath.arcToPoint(
-      Offset(cx + 12, cy + 8),
-      radius: Radius.circular(radius),
-      largeArc: true,
-    );
-    pinPath.lineTo(cx, tipY);
-    pinPath.close();
+      // Teardrop Pin Path
+      final Path pinPath = Path();
+      pinPath.moveTo(cx - 13, cy + 6);
+      pinPath.arcToPoint(
+        Offset(cx + 13, cy + 6),
+        radius: Radius.circular(radius),
+        largeArc: true,
+      );
+      pinPath.lineTo(cx, tipY);
+      pinPath.close();
 
-    // Fill Pin Background
-    final Paint fillPaint = Paint()
-      ..color = backgroundColor
-      ..style = PaintingStyle.fill;
-    canvas.drawPath(pinPath, fillPaint);
+      // Fill Pin Background
+      final Paint fillPaint = Paint()
+        ..color = backgroundColor
+        ..style = PaintingStyle.fill;
+      canvas.drawPath(pinPath, fillPaint);
 
-    // White Outer Border
-    final Paint borderPaint = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.5;
-    canvas.drawPath(pinPath, borderPaint);
+      // White Outer Border
+      final Paint borderPaint = Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5;
+      canvas.drawPath(pinPath, borderPaint);
 
-    // Inner White Circle Badge inside Pin Head
-    final Paint innerCirclePaint = Paint()
-      ..color = Colors.white.withOpacity(0.2)
-      ..style = PaintingStyle.fill;
-    canvas.drawCircle(Offset(cx, cy), radius - 3, innerCirclePaint);
+      // Inner White Circle Badge inside Pin Head
+      final Paint innerCirclePaint = Paint()
+        ..color = Colors.white.withOpacity(0.25)
+        ..style = PaintingStyle.fill;
+      canvas.drawCircle(Offset(cx, cy), radius - 3, innerCirclePaint);
 
-    // Render Label or Icon inside Pin Head
-    if (label.isNotEmpty) {
-      final TextPainter textPainter = TextPainter(
-        text: TextSpan(
-          text: label,
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w900,
-            color: textColor,
+      if (label.isNotEmpty) {
+        final TextPainter textPainter = TextPainter(
+          text: TextSpan(
+            text: label,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w900,
+              color: textColor,
+            ),
           ),
-        ),
-        textDirection: TextDirection.ltr,
-      );
-      textPainter.layout();
-      textPainter.paint(
-        canvas,
-        Offset(cx - (textPainter.width / 2), cy - (textPainter.height / 2)),
-      );
-    } else if (icon != null) {
-      final TextPainter iconPainter = TextPainter(
-        textDirection: TextDirection.ltr,
-        text: TextSpan(
-          text: String.fromCharCode(icon.codePoint),
-          style: TextStyle(
-            fontSize: 16,
-            fontFamily: icon.fontFamily,
-            package: icon.fontPackage,
-            color: textColor,
-          ),
-        ),
-      );
-      iconPainter.layout();
-      iconPainter.paint(
-        canvas,
-        Offset(cx - (iconPainter.width / 2), cy - (iconPainter.height / 2)),
-      );
+          textDirection: TextDirection.ltr,
+        );
+        textPainter.layout();
+        textPainter.paint(
+          canvas,
+          Offset(cx - (textPainter.width / 2), cy - (textPainter.height / 2)),
+        );
+      } else if (isCar) {
+        // Detailed top-down car silhouette
+        final Paint carBodyPaint = Paint()
+          ..color = textColor
+          ..style = PaintingStyle.fill;
+
+        final RRect carBody = RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset(cx, cy), width: 12, height: 20),
+          const Radius.circular(4),
+        );
+        canvas.drawRRect(carBody, carBodyPaint);
+
+        final Paint roofPaint = Paint()
+          ..color = backgroundColor
+          ..style = PaintingStyle.fill;
+        final RRect roof = RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset(cx, cy), width: 9, height: 11),
+          const Radius.circular(2),
+        );
+        canvas.drawRRect(roof, roofPaint);
+
+        final Paint windshieldPaint = Paint()
+          ..color = textColor
+          ..style = PaintingStyle.fill;
+        canvas.drawRect(Rect.fromCenter(center: Offset(cx, cy - 4), width: 7, height: 2.5), windshieldPaint);
+        canvas.drawRect(Rect.fromCenter(center: Offset(cx, cy + 4), width: 7, height: 2), windshieldPaint);
+
+        final Paint lightPaint = Paint()
+          ..color = const Color(0xFFFFEB3B)
+          ..style = PaintingStyle.fill;
+        canvas.drawCircle(Offset(cx - 4.5, cy - 9), 1.5, lightPaint);
+        canvas.drawCircle(Offset(cx + 4.5, cy - 9), 1.5, lightPaint);
+      }
+
+      final ui.Image image = await pictureRecorder
+          .endRecording()
+          .toImage(width.toInt(), height.toInt());
+      final ByteData? byteData =
+      await image.toByteData(format: ui.ImageByteFormat.png);
+
+      if (byteData == null) return BitmapDescriptor.defaultMarker;
+      return BitmapDescriptor.bytes(byteData.buffer.asUint8List());
+    } catch (e) {
+      debugPrint('Marker creation error: $e');
+      return BitmapDescriptor.defaultMarker;
     }
-
-    final ui.Image image = await pictureRecorder
-        .endRecording()
-        .toImage(width.toInt(), height.toInt());
-    final ByteData? byteData =
-    await image.toByteData(format: ui.ImageByteFormat.png);
-
-    if (byteData == null) return BitmapDescriptor.defaultMarker;
-    return BitmapDescriptor.bytes(byteData.buffer.asUint8List());
   }
 
   Future<void> _initCustomMarkers() async {
     try {
+      // 1. Blue 'A' marker for Pickup
       _pickupMarkerIcon = await _createCustomMarkerBitmap(
         label: 'A',
         backgroundColor: const Color(0xFF1E88E5), // Blue 'A'
         textColor: Colors.white,
       );
+      // 2. Green 'B' marker for Destination
       _destinationMarkerIcon = await _createCustomMarkerBitmap(
         label: 'B',
         backgroundColor: const Color(0xFF43A047), // Green 'B'
         textColor: Colors.white,
       );
+      // 3. Yellow pin with car symbol for Driver
       _driverMarkerIcon = await _createCustomMarkerBitmap(
         label: '',
-        icon: Icons.directions_car_filled_rounded, // Custom Driver icon
-        backgroundColor: const Color(0xFFB7FF18), // Custom Driver color (Neon Green)
-        textColor: Colors.black,
+        isCar: true,
+        backgroundColor: const Color(0xFFFFB300), // Yellow pin
+        textColor: Colors.black, // Dark car shape
       );
       if (mounted) setState(() {});
     } catch (e) {
@@ -4053,15 +4118,309 @@ class _HomeScreenState
     }
   }
 
+  void _startEtaTimer() {
+    _etaTimer?.cancel();
+    _recalculateEtaSeconds();
+
+    _etaTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_etaRemainingSeconds > 0) {
+        setState(() {
+          _etaRemainingSeconds--;
+        });
+      } else {
+        timer.cancel();
+      }
+    });
+  }
+
+  void _recalculateEtaSeconds() {
+    if (!(selectedRole == 'Driver' && (activeRideId != null || demoRideAccepted))) {
+      return;
+    }
+
+    double targetLat = 31.5204;
+    double targetLng = 74.3587;
+
+    final rideData = activeRideData;
+    if (driverRidePhase == 'in_progress') {
+      final dLat = rideData != null ? (rideData['destinationLat'] as num?)?.toDouble() : null;
+      final dLng = rideData != null ? (rideData['destinationLng'] as num?)?.toDouble() : null;
+      if (dLat != null && dLng != null) {
+        targetLat = dLat;
+        targetLng = dLng;
+      } else {
+        targetLat = 31.5120;
+        targetLng = 74.3420;
+      }
+    } else {
+      final pLat = rideData != null ? (rideData['pickupLat'] as num?)?.toDouble() : null;
+      final pLng = rideData != null ? (rideData['pickupLng'] as num?)?.toDouble() : null;
+      if (pLat != null && pLng != null) {
+        targetLat = pLat;
+        targetLng = pLng;
+      } else {
+        targetLat = 31.5204;
+        targetLng = 74.3587;
+      }
+    }
+
+    final distanceMeters = Geolocator.distanceBetween(
+      currentLocation.latitude,
+      currentLocation.longitude,
+      targetLat,
+      targetLng,
+    );
+
+    int calcSeconds = (distanceMeters / 7.5).round();
+    if (calcSeconds < 0) calcSeconds = 0;
+    if (distanceMeters <= 30) calcSeconds = 0;
+
+    if (mounted) {
+      setState(() {
+        _etaRemainingSeconds = calcSeconds;
+      });
+    }
+  }
+
+  String _getFormattedEtaTime() {
+    if (_etaRemainingSeconds <= 0) {
+      return '0:00';
+    }
+    final minutes = _etaRemainingSeconds ~/ 60;
+    final seconds = _etaRemainingSeconds % 60;
+    return '$minutes:${seconds.toString().padLeft(2, '0')}';
+  }
+
+
+
+  double _getPolylineBearing(LatLng currentLoc, LatLng fallbackTarget) {
+    List<LatLng> routePoints = [];
+    for (final line in polylines) {
+      if (line.polylineId.value == 'ride_route') {
+        routePoints = line.points;
+        break;
+      }
+    }
+
+    if (routePoints.isEmpty) {
+      return _calculateBearingSimple(currentLoc, fallbackTarget);
+    }
+
+    int closestIndex = 0;
+    double minDist = double.infinity;
+    for (int i = 0; i < routePoints.length; i++) {
+      double dist = Geolocator.distanceBetween(
+        currentLoc.latitude, currentLoc.longitude,
+        routePoints[i].latitude, routePoints[i].longitude,
+      );
+      if (dist < minDist) {
+        minDist = dist;
+        closestIndex = i;
+      }
+    }
+
+    int targetIndex = (closestIndex + 3 < routePoints.length) ? closestIndex + 3 : routePoints.length - 1;
+    if (targetIndex == closestIndex && closestIndex + 1 < routePoints.length) {
+      targetIndex = closestIndex + 1;
+    }
+
+    if (closestIndex == targetIndex) {
+      return _calculateBearingSimple(currentLoc, fallbackTarget);
+    }
+
+    return _calculateBearingSimple(routePoints[closestIndex], routePoints[targetIndex]);
+  }
+
+  double _calculateBearingSimple(LatLng start, LatLng end) {
+    final startLat = start.latitude * math.pi / 180;
+    final startLng = start.longitude * math.pi / 180;
+    final endLat = end.latitude * math.pi / 180;
+    final endLng = end.longitude * math.pi / 180;
+
+    final dLng = endLng - startLng;
+    final y = math.sin(dLng) * math.cos(endLat);
+    final x = math.cos(startLat) * math.sin(endLat) -
+        math.sin(startLat) * math.cos(endLat) * math.cos(dLng);
+
+    final bearing = math.atan2(y, x) * 180 / math.pi;
+    return (bearing + 360) % 360;
+  }
+
+  void _updateDriverTrackingMap({bool forceCameraUpdate = false}) {
+    if (!(selectedRole == 'Driver' && (activeRideId != null || demoRideAccepted))) {
+      return;
+    }
+
+    LatLng? pickupPoint;
+    LatLng? destinationPoint;
+
+    if (activeRideData != null) {
+      final pLat = (activeRideData!['pickupLat'] as num?)?.toDouble();
+      final pLng = (activeRideData!['pickupLng'] as num?)?.toDouble();
+      if (pLat != null && pLng != null) {
+        pickupPoint = LatLng(pLat, pLng);
+      }
+
+      final dLat = (activeRideData!['destinationLat'] as num?)?.toDouble();
+      final dLng = (activeRideData!['destinationLng'] as num?)?.toDouble();
+      if (dLat != null && dLng != null) {
+        destinationPoint = LatLng(dLat, dLng);
+      }
+    }
+
+    pickupPoint ??= const LatLng(31.5204, 74.3587);
+    destinationPoint ??= const LatLng(31.5120, 74.3420);
+
+    final targetPoint = (driverRidePhase == 'in_progress') ? destinationPoint : pickupPoint;
+    final double bearingAngle = _getPolylineBearing(currentLocation, targetPoint);
+
+    setState(() {
+      // Remove custom driver marker so native Google Maps Blue Dot shows for live position
+      markers.removeWhere((m) =>
+      m.markerId.value == 'ride_driver' ||
+          m.markerId.value == 'ride_pickup' ||
+          m.markerId.value == 'ride_destination');
+
+      if (driverRidePhase == 'in_progress') {
+        markers.add(
+          Marker(
+            markerId: const MarkerId('ride_destination'),
+            position: destinationPoint!,
+            icon: _destinationMarkerIcon ?? BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
+            infoWindow: const InfoWindow(title: 'B • Destination'),
+          ),
+        );
+      } else {
+        markers.add(
+          Marker(
+            markerId: const MarkerId('ride_pickup'),
+            position: pickupPoint!,
+            icon: _pickupMarkerIcon ?? BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
+            infoWindow: const InfoWindow(title: 'A • Pickup'),
+          ),
+        );
+      }
+    });
+
+    // 2. Throttled Route Fetching: Only fetch API if route is empty or driver moved > 30 meters
+    if (_lastRouteFetchPosition == null ||
+        Geolocator.distanceBetween(
+          _lastRouteFetchPosition!.latitude,
+          _lastRouteFetchPosition!.longitude,
+          currentLocation.latitude,
+          currentLocation.longitude,
+        ) > 30 || polylines.isEmpty) {
+      _lastRouteFetchPosition = currentLocation;
+      _fetchRouteBetween(currentLocation, targetPoint);
+    }
+
+    // 3. Throttled Camera Animation: Focused 3D Navigation Perspective on driver location
+    if (mapController != null) {
+      final double distMoved = _lastAnimatedPosition == null
+          ? 999.0
+          : Geolocator.distanceBetween(
+              _lastAnimatedPosition!.latitude,
+              _lastAnimatedPosition!.longitude,
+              currentLocation.latitude,
+              currentLocation.longitude,
+            );
+
+      if (forceCameraUpdate || distMoved > 2.0) {
+        _lastAnimatedPosition = currentLocation;
+
+        if (is3DNavigationMode) {
+          // Proper 3D Navigation Perspective (62 degree tilt, zoom 18.2, rotated along driving path)
+          mapController!.animateCamera(
+            CameraUpdate.newCameraPosition(
+              CameraPosition(
+                target: currentLocation,
+                zoom: 25.2,
+                tilt: 62.0,
+                bearing: bearingAngle,
+              ),
+            ),
+          );
+        } else {
+          // 2D Full Route Overview Mode
+          final points = [currentLocation, targetPoint];
+          var minLat = points.first.latitude, maxLat = points.first.latitude;
+          var minLng = points.first.longitude, maxLng = points.first.longitude;
+          for (final p in points.skip(1)) {
+            if (p.latitude < minLat) minLat = p.latitude;
+            if (p.latitude > maxLat) maxLat = p.latitude;
+            if (p.longitude < minLng) minLng = p.longitude;
+            if (p.longitude > maxLng) maxLng = p.longitude;
+          }
+          mapController!.animateCamera(
+            CameraUpdate.newLatLngBounds(
+              LatLngBounds(
+                southwest: LatLng(minLat, minLng),
+                northeast: LatLng(maxLat, maxLng),
+              ),
+              80,
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  void _startLiveLocationStream() {
+    _positionSubscription?.cancel();
+    _positionSubscription = Geolocator.getPositionStream(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 0,
+      ),
+    ).listen((Position position) {
+      if (!mounted) return;
+      setState(() {
+        currentLocation = LatLng(position.latitude, position.longitude);
+      });
+      if (selectedRole == 'Driver' && (activeRideId != null || demoRideAccepted)) {
+        _updateDriverTrackingMap(forceCameraUpdate: true);
+      }
+    });
+  }
+
   Future<void> _acceptDemoRide() async {
-    if (!widget.demoDriverMode) return;
-    setState(() => demoRideAccepted = true);
-    _showMessage('Demo ride accepted. Route is ready.');
+    setState(() {
+      demoRideAccepted = true;
+      demoRideCompleted = false;
+      activeRideId = 'demo_ride';
+      driverRidePhase = 'heading_to_pickup';
+      activeRideData = {
+        'pickup': 'Plot 216 (Garden Town, Shershah Block)',
+        'destination': 'Plot 173 J (Model Town, Block J)',
+        'passengerName': 'Muhammad',
+        'passengerRating': '5.0',
+        'passengerTrips': '1',
+        'fare': 73,
+        'paymentMethod': 'EasyPaisa',
+        'status': 'accepted',
+      };
+    });
+    _updateDriverTrackingMap();
+    _startEtaTimer();
+    _startLiveLocationStream();
+    _showMessage('Demo ride accepted. Live tracking started.');
   }
 
   void _completeDemoRide() {
-    if (!widget.demoDriverMode) return;
-    setState(() => demoRideCompleted = true);
+    _etaTimer?.cancel();
+    setState(() {
+      demoRideAccepted = false;
+      demoRideCompleted = true;
+      activeRideId = null;
+      driverRidePhase = 'heading_to_pickup';
+      activeRideData = null;
+      markers.clear();
+      polylines.clear();
+    });
     _showMessage('Demo ride completed successfully.');
   }
 
@@ -4726,15 +5085,16 @@ class _HomeScreenState
       final data = result.snapshot.value;
       if (data is Map) {
         final rideData = Map<String, dynamic>.from(data);
-        final pickupLat = (rideData['pickupLat'] as num?)?.toDouble();
-        final pickupLng = (rideData['pickupLng'] as num?)?.toDouble();
-        final destLat = (rideData['destinationLat'] as num?)?.toDouble();
-        final destLng = (rideData['destinationLng'] as num?)?.toDouble();
-        if (pickupLat != null && pickupLng != null) {
-          final pickup = LatLng(pickupLat, pickupLng);
-          final dest = (destLat != null && destLng != null) ? LatLng(destLat, destLng) : null;
-          _showRideOnMap(pickup, destination: dest);
+        if (mounted) {
+          setState(() {
+            activeRideId = rideId;
+            driverRidePhase = 'heading_to_pickup';
+            activeRideData = rideData;
+          });
         }
+        _updateDriverTrackingMap();
+        _startEtaTimer();
+        _startLiveLocationStream();
       }
       _showMessage('Ride accepted successfully.');
     } catch (e) {
@@ -4779,8 +5139,20 @@ class _HomeScreenState
       final points = _decodeGooglePolyline(encoded);
       if (points.isEmpty) return false;
       setState(() {
-        polylines.removeWhere((line) => line.polylineId.value == 'sawari_route' || line.polylineId.value == 'ride_route');
-        polylines.add(Polyline(polylineId: const PolylineId('ride_route'), points: points, color: const Color(0xFFB7FF18), width: 6, geodesic: true));
+        polylines.removeWhere((line) =>
+            line.polylineId.value == 'sawari_route' ||
+            line.polylineId.value == 'ride_route' ||
+            line.polylineId.value == 'ride_route_bg');
+
+        polylines.add(
+          Polyline(
+            polylineId: const PolylineId('ride_route'),
+            points: points,
+            color: const Color(0xFFB7FF18),
+            width: 10,
+            geodesic: true,
+          ),
+        );
       });
       return true;
     } catch (e) {
@@ -4828,7 +5200,9 @@ class _HomeScreenState
         );
       }
 
-      polylines.removeWhere((l) => l.polylineId.value == 'ride_route');
+      polylines.removeWhere((l) =>
+          l.polylineId.value == 'ride_route' ||
+          l.polylineId.value == 'ride_route_bg');
 
       final routePoints = <LatLng>[
         currentLocation,
@@ -4841,7 +5215,7 @@ class _HomeScreenState
           polylineId: const PolylineId('ride_route'),
           points: routePoints,
           color: const Color(0xFFB7FF18),
-          width: 6,
+          width: 10,
           geodesic: true,
         ),
       );
@@ -5088,11 +5462,11 @@ class _HomeScreenState
                             ),
                             onPressed: hasFareChanged
                                 ? () async {
-                                    await _updateRideFare(rideId, currentFare);
-                                    setStateModal(() {
-                                      originalFare = currentFare;
-                                    });
-                                  }
+                              await _updateRideFare(rideId, currentFare);
+                              setStateModal(() {
+                                originalFare = currentFare;
+                              });
+                            }
                                 : null,
                             child: const Text(
                               'Raise fare',
@@ -5806,9 +6180,8 @@ class _HomeScreenState
   Widget build(
       BuildContext context,
       ) {
-    final isDriver =
-        selectedRole ==
-            'Driver';
+    final isDriver = selectedRole == 'Driver';
+    final isDriverActiveRide = isDriver && (demoRideAccepted || activeRideId != null);
 
     return Scaffold(
       body: Stack(
@@ -5818,7 +6191,6 @@ class _HomeScreenState
               target: defaultLocation,
               zoom: 13,
             ),
-            // Keep Google's default blue dot visible in startup and route mode.
             myLocationEnabled: true,
             myLocationButtonEnabled: false,
             zoomControlsEnabled: false,
@@ -5852,10 +6224,122 @@ class _HomeScreenState
             },
           ),
 
+          if (isDriverActiveRide)
+            Positioned(
+              top: 55,
+              left: 14,
+              right: 14,
+              child: AnimatedSlide(
+                duration: const Duration(milliseconds: 300),
+                curve: Curves.easeInOutCubic,
+                offset: isMapInteracting ? const Offset(0, -1.5) : Offset.zero,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF06110D),
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Colors.black38,
+                        blurRadius: 12,
+                        offset: Offset(0, 4),
+                      ),
+                    ],
+                    border: Border.all(color: const Color(0xFFB7FF18).withOpacity(0.4), width: 1.5),
+                  ),
+                  child: Row(
+                    children: [
+                      GestureDetector(
+                        onTap: _showCancelRideDialog,
+                        child: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.15),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.close_rounded,
+                            color: Colors.white,
+                            size: 22,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFB7FF18),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.navigation_rounded,
+                          color: Colors.black,
+                          size: 24,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              driverRidePhase == 'in_progress'
+                                  ? 'Heading to Destination'
+                                  : 'Heading to Pickup',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 15,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              driverRidePhase == 'in_progress'
+                                  ? 'Driver Focus Mode'
+                                  : 'Follow route to passenger',
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            _getFormattedEtaTime(),
+                            style: const TextStyle(
+                              color: Color(0xFFB7FF18),
+                              fontWeight: FontWeight.w900,
+                              fontSize: 18,
+                            ),
+                          ),
+                          const Text(
+                            'ETA',
+                            style: TextStyle(
+                              color: Colors.white60,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
           SafeArea(
             child: Column(
               children: [
-                // TOP SECTION: white bar with menu, online/offline switch, settings
                 AnimatedSlide(
                   duration: const Duration(milliseconds: 300),
                   curve: Curves.easeInOutCubic,
@@ -5865,7 +6349,9 @@ class _HomeScreenState
                     opacity: isMapInteracting ? 0.0 : 1.0,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      child: Container(
+                      child: isDriverActiveRide
+                          ? const SizedBox.shrink()
+                          : Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                         decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(28), boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.08), blurRadius: 12, offset: const Offset(0, 3))]),
                         child: Row(children: [
@@ -5892,7 +6378,6 @@ class _HomeScreenState
 
                 const Spacer(),
 
-                // DRIVER ONLINE SECTION
                 AnimatedSlide(
                   duration: const Duration(milliseconds: 300),
                   curve: Curves.easeInOutCubic,
@@ -5904,45 +6389,85 @@ class _HomeScreenState
                     opacity: isMapInteracting ? 0.0 : 1.0,
                     child: Column(
                       children: [
-                        const SizedBox(
-                          height: 10,
-                        ),
-
-                        Align(
-                          alignment:
-                          Alignment.centerRight,
-                          child: Padding(
-                            padding:
-                            const EdgeInsets
-                                .only(
-                              right: 16,
-                              bottom: 12,
-                            ),
-                            child:
-                            FloatingActionButton
-                                .small(
-                              backgroundColor:
-                              Colors.white,
-                              onPressed:
-                              _getCurrentLocation,
-                              child:
-                              locationLoading
-                                  ? const SizedBox(
-                                width:
-                                20,
-                                height:
-                                20,
-                                child:
-                                CircularProgressIndicator(
-                                  strokeWidth:
-                                  2,
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                          child: Column(
+                            children: [
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (isDriverActiveRide) ...[
+                                      FloatingActionButton.small(
+                                        heroTag: 'turn_btn',
+                                        backgroundColor: is3DNavigationMode ? const Color(0xFF0F9D58) : Colors.white,
+                                        elevation: 3,
+                                        onPressed: () {
+                                          setState(() {
+                                            is3DNavigationMode = !is3DNavigationMode;
+                                          });
+                                          _updateDriverTrackingMap(forceCameraUpdate: true);
+                                        },
+                                        child: Icon(
+                                          is3DNavigationMode ? Icons.navigation_rounded : Icons.map_outlined,
+                                          color: is3DNavigationMode ? Colors.white : Colors.black87,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                    ],
+                                    FloatingActionButton.small(
+                                      heroTag: 'location_btn',
+                                      backgroundColor: isDriverActiveRide ? const Color(0xFF22282F) : Colors.white,
+                                      elevation: 3,
+                                      onPressed: _getCurrentLocation,
+                                      child: locationLoading
+                                          ? const SizedBox(
+                                        width: 20,
+                                        height: 20,
+                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                      )
+                                          : Icon(
+                                        Icons.near_me_rounded,
+                                        color: isDriverActiveRide ? Colors.white : Colors.black87,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              )
-                                  : const Icon(
-                                Icons
-                                    .my_location,
                               ),
-                            ),
+                              if (isDriverActiveRide) ...[
+                                const SizedBox(height: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF86E329),
+                                    borderRadius: BorderRadius.circular(24),
+                                    boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 8)],
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 32,
+                                        height: 32,
+                                        decoration: const BoxDecoration(
+                                          color: Color(0xFF06110D),
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: const Icon(Icons.shield_outlined, color: Color(0xFF86E329), size: 19),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      const Expanded(
+                                        child: Text(
+                                          'Learn more how we protect you during rides',
+                                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF06110D)),
+                                        ),
+                                      ),
+                                      const Icon(Icons.chevron_right_rounded, color: Color(0xFF06110D)),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
 
@@ -6146,6 +6671,21 @@ class _HomeScreenState
     }
     setSheetState(() => _placesLoading = true);
     try {
+      final requestBody = <String, dynamic>{
+        'input': input,
+        'includedRegionCodes': ['pk'],
+        'languageCode': 'en',
+        'locationRestriction': {
+          'circle': {
+            'center': {
+              'latitude': currentLocation.latitude,
+              'longitude': currentLocation.longitude,
+            },
+            'radius': 40000.0,
+          },
+        },
+      };
+
       final response = await http.post(
         Uri.parse('https://places.googleapis.com/v1/places:autocomplete'),
         headers: {
@@ -6153,7 +6693,7 @@ class _HomeScreenState
           'X-Goog-Api-Key': _googleMapsWebServiceApiKey,
           'X-Goog-FieldMask': 'suggestions.placePrediction.placeId,suggestions.placePrediction.text.text',
         },
-        body: jsonEncode({'input': input, 'includedRegionCodes': ['pk'], 'languageCode': 'en'}),
+        body: jsonEncode(requestBody),
       );
       if (response.statusCode != 200) {
         debugPrint('Places API error ${response.statusCode}: ${response.body}');
@@ -6308,12 +6848,6 @@ class _HomeScreenState
           CameraUpdate.newLatLngZoom(currentLocation, 15.5),
         );
       }
-      final distanceMeters = (route['distanceMeters'] as num?)?.toDouble();
-      final duration = route['duration']?.toString() ?? '';
-      final seconds = int.tryParse(duration.replaceAll('s', ''));
-      final distanceText = distanceMeters == null ? '' : distanceMeters >= 1000 ? '${(distanceMeters / 1000).toStringAsFixed(1)} km' : '${distanceMeters.round()} m';
-      final timeText = seconds == null ? '' : seconds >= 3600 ? '${seconds ~/ 3600} hr ${(seconds % 3600) ~/ 60} min' : '${(seconds / 60).ceil()} min';
-      _showMessage('Route ready${distanceText.isNotEmpty ? ' • $distanceText' : ''}${timeText.isNotEmpty ? ' • $timeText' : ''}');
       return true;
     } catch (error) {
       debugPrint('Route request exception: $error');
@@ -6351,6 +6885,9 @@ class _HomeScreenState
   }
 
   Future<void> _openPassengerRideNeedPage() async {
+    if (mounted) {
+      ScaffoldMessenger.of(context).clearSnackBars();
+    }
     final result = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => const PassengerRideNeedScreen()));
     if (result == null || !mounted) return;
     setState(() => selectedRide = result);
@@ -6493,6 +7030,20 @@ class _HomeScreenState
   ============================================================ */
 
   Widget _driverRidePanel() {
+    if (demoRideAccepted || activeRideId != null) {
+      final rideData = activeRideData ?? {
+        'pickup': 'Plot 216 (Garden Town, Shershah Block)',
+        'destination': 'Plot 173 J (Model Town, Block J)',
+        'passengerName': 'Muhammad',
+        'passengerRating': '5.0',
+        'passengerTrips': '1',
+        'fare': 73,
+        'paymentMethod': 'EasyPaisa',
+        'status': 'accepted',
+      };
+      return _driverLiveTrackingPanel(rideData);
+    }
+
     return Container(
       width: double.infinity,
       constraints: const BoxConstraints(
@@ -6522,6 +7073,334 @@ class _HomeScreenState
         builder: (context, snapshot) {
           return _realDriverPanelContent(snapshot);
         },
+      ),
+    );
+  }
+
+  Widget _driverLiveTrackingPanel(Map<String, dynamic> rideData) {
+    final pickup = (rideData['pickup'] ?? 'Plot 216 (Garden Town, Shershah Block)').toString();
+    final destination = (rideData['destination'] ?? 'Plot 173 J (Model Town, Block J)').toString();
+    final passengerName = (rideData['passengerName'] ?? 'Muhammad').toString();
+    final passengerPhone = (rideData['passengerPhone'] ?? '').toString();
+    final rating = (rideData['passengerRating'] ?? rideData['rating'] ?? '5.0').toString();
+    final tripCount = (rideData['passengerTrips'] ?? rideData['trips'] ?? '1').toString();
+    final fareValue = rideData['fare'] ?? rideData['offer'] ?? 73;
+    final fare = (fareValue is num ? fareValue.toDouble() : double.tryParse('$fareValue')) ?? 73.0;
+    final paymentMethod = (rideData['paymentMethod'] ?? 'EasyPaisa').toString();
+
+    String buttonText = "I'm here";
+    if (driverRidePhase == 'arrived') {
+      buttonText = 'Start Ride';
+    } else if (driverRidePhase == 'in_progress') {
+      buttonText = 'Complete Ride';
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        boxShadow: [
+          BoxShadow(blurRadius: 20, color: Colors.black26, offset: Offset(0, -4)),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Column(
+                children: [
+                  const CircleAvatar(
+                    radius: 24,
+                    backgroundColor: Color(0xFFE8F0FE),
+                    child: Icon(Icons.person_rounded, size: 28, color: Color(0xFF1E88E5)),
+                  ),
+                  const SizedBox(height: 4),
+                  SizedBox(
+                    width: 72,
+                    child: Text(
+                      passengerName,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black87),
+                    ),
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.star_rounded, size: 13, color: Color(0xFFFFB52E)),
+                      Text(' $rating ($tripCount)', style: const TextStyle(fontSize: 11, color: Colors.black54, fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const CircleAvatar(
+                          radius: 10,
+                          backgroundColor: Color(0xFF1769E0),
+                          child: Text('A', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            pickup,
+                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.black87, height: 1.2),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const CircleAvatar(
+                          radius: 10,
+                          backgroundColor: Color(0xFF0F9D58),
+                          child: Text('B', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            destination,
+                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.black87, height: 1.2),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF86E329),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        paymentMethod,
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Color(0xFF06110D)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Column(
+                children: [
+                  InkWell(
+                    onTap: () => _callPassenger(passengerPhone),
+                    borderRadius: BorderRadius.circular(22),
+                    child: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFF86E329),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.call_rounded, color: Color(0xFF06110D), size: 22),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  InkWell(
+                    onTap: () => _chatWithPassenger(passengerName),
+                    borderRadius: BorderRadius.circular(22),
+                    child: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFF86E329),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.chat_bubble_rounded, color: Color(0xFF06110D), size: 22),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Divider(height: 1, color: Color(0xFFE5E8EB)),
+          ),
+          Row(
+            children: [
+              const Icon(Icons.account_balance_wallet_rounded, size: 20, color: Colors.black54),
+              const SizedBox(width: 8),
+              Text(
+                'PKR ${fare.toStringAsFixed(fare == fare.roundToDouble() ? 0 : 2)} · $paymentMethod',
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Colors.black87),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            height: 54,
+            child: ElevatedButton(
+              onPressed: _onDriverPhaseButtonPressed,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF0052FF),
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              ),
+              child: Text(
+                buttonText,
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _onDriverPhaseButtonPressed() async {
+    if (driverRidePhase == 'heading_to_pickup') {
+      setState(() => driverRidePhase = 'arrived');
+      if (activeRideId != null && activeRideId != 'demo_ride') {
+        await firestore.collection('rides').doc(activeRideId).update({'status': 'arrived'});
+        await realtimeDatabase.ref('rideRequests/$activeRideId').update({'status': 'arrived'});
+      }
+      _showMessage('Arrived at pickup location.');
+    } else if (driverRidePhase == 'arrived') {
+      setState(() => driverRidePhase = 'in_progress');
+      if (activeRideId != null && activeRideId != 'demo_ride') {
+        await firestore.collection('rides').doc(activeRideId).update({'status': 'in_progress'});
+        await realtimeDatabase.ref('rideRequests/$activeRideId').update({'status': 'in_progress'});
+      }
+      _recalculateEtaSeconds();
+      _showMessage('Ride started.');
+    } else if (driverRidePhase == 'in_progress') {
+      if (activeRideId != null && activeRideId != 'demo_ride') {
+        await firestore.collection('rides').doc(activeRideId).update({'status': 'completed'});
+        await realtimeDatabase.ref('rideRequests/$activeRideId').update({'status': 'completed'});
+      }
+      _etaTimer?.cancel();
+      setState(() {
+        demoRideAccepted = false;
+        demoRideCompleted = true;
+        activeRideId = null;
+        driverRidePhase = 'heading_to_pickup';
+        activeRideData = null;
+        markers.clear();
+        polylines.clear();
+      });
+      _showMessage('Ride completed successfully.');
+    }
+  }
+
+  void _showCancelRideDialog() {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Cancel Ride', style: TextStyle(fontWeight: FontWeight.bold)),
+        content: const Text('Are you sure you want to cancel this ride?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('No'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              if (activeRideId != null && activeRideId != 'demo_ride') {
+                await firestore.collection('rides').doc(activeRideId).update({'status': 'cancelled'});
+                await realtimeDatabase.ref('rideRequests/$activeRideId').update({'status': 'cancelled'});
+              }
+              _etaTimer?.cancel();
+              setState(() {
+                demoRideAccepted = false;
+                activeRideId = null;
+                driverRidePhase = 'heading_to_pickup';
+                activeRideData = null;
+                markers.clear();
+                polylines.clear();
+              });
+              _showMessage('Ride cancelled.');
+            },
+            child: const Text('Cancel Ride'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _callPassenger(String phone) {
+    _showMessage(phone.isNotEmpty ? 'Calling $phone...' : 'Calling passenger (Muhammad)...');
+  }
+
+  void _chatWithPassenger(String name) {
+    final messageController = TextEditingController();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF06110D),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(18, 18, 18, MediaQuery.of(ctx).viewInsets.bottom + 18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text('Chat with $name', style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)),
+                const Spacer(),
+                IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close_rounded, color: Colors.white70)),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: messageController,
+              style: const TextStyle(color: Colors.white),
+              decoration: InputDecoration(
+                hintText: 'Type your message...',
+                hintStyle: const TextStyle(color: Colors.white38),
+                filled: true,
+                fillColor: const Color(0xFF10221C),
+                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: Color(0x335EFF9A))),
+                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: Color(0xFFB7FF18))),
+              ),
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              height: 50,
+              child: ElevatedButton.icon(
+                onPressed: () {
+                  final txt = messageController.text.trim();
+                  Navigator.pop(ctx);
+                  if (txt.isNotEmpty) {
+                    _showMessage('Message sent to $name: "$txt"');
+                  }
+                },
+                icon: const Icon(Icons.send_rounded),
+                label: const Text('Send Message', style: TextStyle(fontWeight: FontWeight.w900)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFB7FF18),
+                  foregroundColor: const Color(0xFF06110D),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -6924,7 +7803,7 @@ class _HomeScreenState
                         polylineId: const PolylineId('sheet_route'),
                         points: pickupToDestPoints,
                         color: const Color(0xFFB7FF18),
-                        width: 6,
+                        width: 10,
                         geodesic: true,
                       ),
                     if (driverToPickupPoints.isNotEmpty)
@@ -6932,7 +7811,7 @@ class _HomeScreenState
                         polylineId: const PolylineId('sheet_driver_to_pickup'),
                         points: driverToPickupPoints,
                         color: const Color(0xFFB7FF18),
-                        width: 5,
+                        width: 10,
                         geodesic: true,
                       ),
                   },
@@ -7375,6 +8254,8 @@ class _HomeScreenState
   void dispose() {
     _placesDebounce?.cancel();
     _rideRequestsSubscription?.cancel();
+    _etaTimer?.cancel();
+    _positionSubscription?.cancel();
     pickupController.dispose();
     destinationController.dispose();
     fareController.dispose();

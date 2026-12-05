@@ -42,6 +42,9 @@ flutter:
   uses-material-design: true
   assets:
     - assests/logo.png
+    - assests/red marker.png
+    - assests/green marker.png
+    - assests/driver marker.png
 
 flutter_launcher_icons:
   android: true
