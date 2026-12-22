@@ -3905,111 +3905,93 @@ class _HomeScreenState
     required Color backgroundColor,
     required Color textColor,
     bool isCar = false,
-    double width = 48,
-    double height = 56,
+    double size = 45,
   }) async {
     try {
       final ui.PictureRecorder pictureRecorder = ui.PictureRecorder();
       final Canvas canvas = Canvas(pictureRecorder);
 
-      final double cx = width / 2;
-      final double cy = 18;
-      final double radius = 14;
-      final double tipY = height - 6;
+      final double cx = size / 2;
+      final double cy = size / 2;
+      final double radius = (size / 2) - 5;
 
-      // Ground Shadow under tip
+      // Soft ground shadow
       final Paint shadowPaint = Paint()
-        ..color = Colors.black38
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2);
-      canvas.drawOval(
-        Rect.fromCenter(center: Offset(cx, tipY + 2), width: 12, height: 4),
-        shadowPaint,
-      );
+        ..color = Colors.black26
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3);
+      canvas.drawCircle(Offset(cx, cy + 1), radius, shadowPaint);
 
-      // Teardrop Pin Path
-      final Path pinPath = Path();
-      pinPath.moveTo(cx - 13, cy + 6);
-      pinPath.arcToPoint(
-        Offset(cx + 13, cy + 6),
-        radius: Radius.circular(radius),
-        largeArc: true,
-      );
-      pinPath.lineTo(cx, tipY);
-      pinPath.close();
+      if (isCar) {
+        // Driver Marker (Reference Image 2): White circle with outer green ring/halo & front car silhouette
+        final Paint glowPaint = Paint()
+          ..color = const Color(0xFF4CAF50).withOpacity(0.3)
+          ..style = PaintingStyle.fill;
+        canvas.drawCircle(Offset(cx, cy), radius + 2, glowPaint);
 
-      // Fill Pin Background
-      final Paint fillPaint = Paint()
-        ..color = backgroundColor
-        ..style = PaintingStyle.fill;
-      canvas.drawPath(pinPath, fillPaint);
+        final Paint outerGreenRingPaint = Paint()
+          ..color = const Color(0xFF4CAF50)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3.0;
+        canvas.drawCircle(Offset(cx, cy), radius, outerGreenRingPaint);
 
-      // White Outer Border
-      final Paint borderPaint = Paint()
-        ..color = Colors.white
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.5;
-      canvas.drawPath(pinPath, borderPaint);
+        final Paint whiteFillPaint = Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.fill;
+        canvas.drawCircle(Offset(cx, cy), radius, whiteFillPaint);
 
-      // Inner White Circle Badge inside Pin Head
-      final Paint innerCirclePaint = Paint()
-        ..color = Colors.white.withOpacity(0.25)
-        ..style = PaintingStyle.fill;
-      canvas.drawCircle(Offset(cx, cy), radius - 3, innerCirclePaint);
-
-      if (label.isNotEmpty) {
-        final TextPainter textPainter = TextPainter(
+        final TextPainter carPainter = TextPainter(
           text: TextSpan(
-            text: label,
+            text: String.fromCharCode(Icons.directions_car.codePoint),
             style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w900,
-              color: textColor,
+              fontSize: size * 0.48,
+              fontFamily: Icons.directions_car.fontFamily,
+              package: Icons.directions_car.fontPackage,
+              color: const Color(0xFF212121),
             ),
           ),
           textDirection: TextDirection.ltr,
         );
-        textPainter.layout();
-        textPainter.paint(
+        carPainter.layout();
+        carPainter.paint(
           canvas,
-          Offset(cx - (textPainter.width / 2), cy - (textPainter.height / 2)),
+          Offset(cx - (carPainter.width / 2), cy - (carPainter.height / 2)),
         );
-      } else if (isCar) {
-        // Detailed top-down car silhouette
-        final Paint carBodyPaint = Paint()
-          ..color = textColor
-          ..style = PaintingStyle.fill;
-
-        final RRect carBody = RRect.fromRectAndRadius(
-          Rect.fromCenter(center: Offset(cx, cy), width: 12, height: 20),
-          const Radius.circular(4),
-        );
-        canvas.drawRRect(carBody, carBodyPaint);
-
-        final Paint roofPaint = Paint()
+      } else {
+        // Flat Round Circle Marker for Pickup 'A' (Blue) and Destination 'B' (Green)
+        final Paint fillPaint = Paint()
           ..color = backgroundColor
           ..style = PaintingStyle.fill;
-        final RRect roof = RRect.fromRectAndRadius(
-          Rect.fromCenter(center: Offset(cx, cy), width: 9, height: 11),
-          const Radius.circular(2),
-        );
-        canvas.drawRRect(roof, roofPaint);
+        canvas.drawCircle(Offset(cx, cy), radius, fillPaint);
 
-        final Paint windshieldPaint = Paint()
-          ..color = textColor
-          ..style = PaintingStyle.fill;
-        canvas.drawRect(Rect.fromCenter(center: Offset(cx, cy - 4), width: 7, height: 2.5), windshieldPaint);
-        canvas.drawRect(Rect.fromCenter(center: Offset(cx, cy + 4), width: 7, height: 2), windshieldPaint);
+        final Paint borderPaint = Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3.0;
+        canvas.drawCircle(Offset(cx, cy), radius, borderPaint);
 
-        final Paint lightPaint = Paint()
-          ..color = const Color(0xFFFFEB3B)
-          ..style = PaintingStyle.fill;
-        canvas.drawCircle(Offset(cx - 4.5, cy - 9), 1.5, lightPaint);
-        canvas.drawCircle(Offset(cx + 4.5, cy - 9), 1.5, lightPaint);
+        if (label.isNotEmpty) {
+          final TextPainter textPainter = TextPainter(
+            text: TextSpan(
+              text: label,
+              style: TextStyle(
+                fontSize: size * 0.48,
+                fontWeight: FontWeight.w900,
+                color: textColor,
+              ),
+            ),
+            textDirection: TextDirection.ltr,
+          );
+          textPainter.layout();
+          textPainter.paint(
+            canvas,
+            Offset(cx - (textPainter.width / 2), cy - (textPainter.height / 2)),
+          );
+        }
       }
 
       final ui.Image image = await pictureRecorder
           .endRecording()
-          .toImage(width.toInt(), height.toInt());
+          .toImage(size.toInt(), size.toInt());
       final ByteData? byteData =
       await image.toByteData(format: ui.ImageByteFormat.png);
 
@@ -4023,24 +4005,24 @@ class _HomeScreenState
 
   Future<void> _initCustomMarkers() async {
     try {
-      // 1. Blue 'A' marker for Pickup
+      // 1. Blue 'A' flat round marker for Pickup
       _pickupMarkerIcon = await _createCustomMarkerBitmap(
         label: 'A',
         backgroundColor: const Color(0xFF1E88E5), // Blue 'A'
         textColor: Colors.white,
       );
-      // 2. Green 'B' marker for Destination
+      // 2. Green 'B' flat round marker for Destination
       _destinationMarkerIcon = await _createCustomMarkerBitmap(
         label: 'B',
         backgroundColor: const Color(0xFF43A047), // Green 'B'
         textColor: Colors.white,
       );
-      // 3. Yellow pin with car symbol for Driver
+      // 3. Driver marker matching 2nd reference image
       _driverMarkerIcon = await _createCustomMarkerBitmap(
         label: '',
         isCar: true,
-        backgroundColor: const Color(0xFFFFB300), // Yellow pin
-        textColor: Colors.black, // Dark car shape
+        backgroundColor: const Color(0xFF4CAF50),
+        textColor: const Color(0xFF212121),
       );
       if (mounted) setState(() {});
     } catch (e) {
@@ -4326,6 +4308,7 @@ class _HomeScreenState
             markerId: const MarkerId('ride_destination'),
             position: destinationPoint!,
             icon: _destinationMarkerIcon ?? BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
+            anchor: const Offset(0.5, 0.5),
             infoWindow: const InfoWindow(title: 'B • Destination'),
           ),
         );
@@ -4335,6 +4318,7 @@ class _HomeScreenState
             markerId: const MarkerId('ride_pickup'),
             position: pickupPoint!,
             icon: _pickupMarkerIcon ?? BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
+            anchor: const Offset(0.5, 0.5),
             infoWindow: const InfoWindow(title: 'A • Pickup'),
           ),
         );
@@ -4857,47 +4841,37 @@ class _HomeScreenState
         final rideId = entry.key.toString();
         final rideData = Map<String, dynamic>.from(entry.value as Map);
 
-        final rideStatus = (rideData['status'] ?? '').toString();
-        final driverId = (rideData['driverId'] ?? '').toString();
         final previousStatus = _trackedDriverOfferStatuses[rideId];
 
-        final offers = rideData['offers'];
-        bool isMyOfferAccepted = false;
-        bool isMyOfferDeclined = false;
-        dynamic offerFare;
+        // Only trigger offer acceptance/decline if the driver actually sent a pending offer for this ride
+        if (previousStatus == 'pending') {
+          final offers = rideData['offers'];
+          final rideStatus = (rideData['status'] ?? '').toString();
+          final driverId = (rideData['driverId'] ?? '').toString();
 
-        if (offers is Map && offers.containsKey(currentUid)) {
-          final myOffer = Map<String, dynamic>.from(offers[currentUid] as Map);
-          final offerStatus = (myOffer['status'] ?? 'pending').toString();
-          offerFare = myOffer['fare'];
+          String currentOfferStatus = 'pending';
+          dynamic fare = rideData['fare'] ?? 0;
 
-          if (offerStatus == 'accepted') {
-            isMyOfferAccepted = true;
-          } else if (offerStatus == 'declined') {
-            isMyOfferDeclined = true;
+          if (offers is Map && offers.containsKey(currentUid)) {
+            final myOffer = Map<String, dynamic>.from(offers[currentUid] as Map);
+            currentOfferStatus = (myOffer['status'] ?? 'pending').toString();
+            fare = myOffer['fare'] ?? fare;
           }
-        }
 
-        if (rideStatus == 'accepted' && driverId == currentUid) {
-          isMyOfferAccepted = true;
-        }
+          final destination = (rideData['destination'] ?? 'Destination').toString();
+          final isAcceptedForMe = (currentOfferStatus == 'accepted') ||
+              (rideStatus == 'accepted' && driverId == currentUid);
 
-        final fare = offerFare ?? rideData['fare'] ?? 0;
-        final destination = (rideData['destination'] ?? 'Destination').toString();
-
-        if (isMyOfferAccepted) {
-          if (previousStatus == 'pending') {
-            _trackedDriverOfferStatuses[rideId] = 'handled';
+          if (isAcceptedForMe) {
+            _trackedDriverOfferStatuses[rideId] = 'accepted';
             _notifyDriverOfferAccepted(rideId, fare, destination, rideData);
-          }
-        } else if (isMyOfferDeclined) {
-          if (previousStatus == 'pending') {
+          } else if (currentOfferStatus == 'declined') {
             _trackedDriverOfferStatuses[rideId] = 'declined';
             _notifyDriverOfferDeclined(rideId, fare, destination);
+          } else if (rideStatus == 'accepted' && driverId != currentUid) {
+            _trackedDriverOfferStatuses[rideId] = 'other_accepted';
+            _notifyDriverOtherDriverAccepted(destination);
           }
-        } else if (rideStatus == 'accepted' && driverId != currentUid && previousStatus == 'pending') {
-          _trackedDriverOfferStatuses[rideId] = 'other_accepted';
-          _notifyDriverOtherDriverAccepted(destination);
         }
       }
     }, onError: (Object error) {
@@ -4976,6 +4950,10 @@ class _HomeScreenState
 
     if (!mounted) return;
 
+    if (Navigator.canPop(context)) {
+      Navigator.popUntil(context, (route) => route.isFirst);
+    }
+
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -5028,9 +5006,6 @@ class _HomeScreenState
       ),
     );
 
-    if (Navigator.canPop(context)) {
-      Navigator.pop(context);
-    }
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -5040,7 +5015,9 @@ class _HomeScreenState
           isDemo: false,
         ),
       ),
-    );
+    ).then((_) {
+      _resetRideState();
+    });
   }
 
   void _notifyDriverOtherDriverAccepted(String destination) {
@@ -5356,7 +5333,6 @@ class _HomeScreenState
       if (data is Map) {
         rideData = Map<String, dynamic>.from(data);
       }
-      _trackedDriverOfferStatuses[rideId] = 'handled';
       _showMessage('Ride accepted successfully.');
 
       if (mounted) {
@@ -5369,7 +5345,9 @@ class _HomeScreenState
               isDemo: false,
             ),
           ),
-        );
+        ).then((_) {
+          _resetRideState();
+        });
       }
     } catch (e) {
       debugPrint('Accept ride error: $e');
@@ -5458,6 +5436,7 @@ class _HomeScreenState
             position: pickup,
             icon: _pickupMarkerIcon ??
                 BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
+            anchor: const Offset(0.5, 0.5),
             infoWindow: const InfoWindow(title: 'A • Pickup'),
           ),
         );
@@ -5469,6 +5448,7 @@ class _HomeScreenState
             position: destination,
             icon: _destinationMarkerIcon ??
                 BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
+            anchor: const Offset(0.5, 0.5),
             infoWindow: const InfoWindow(title: 'B • Destination'),
           ),
         );
@@ -6098,6 +6078,10 @@ class _HomeScreenState
       selectedRide = 'Ride';
       _selectedPickupLocation = null;
       _selectedDestinationLocation = null;
+      _placeSuggestions = [];
+      _pickupFieldActive = false;
+      _destinationFieldActive = false;
+      routeLoading = false;
       markers.clear();
       polylines.clear();
     });
@@ -6139,6 +6123,7 @@ class _HomeScreenState
         'driverName': driverName,
         'driverPhone': driverPhone,
         'fare': fare,
+        'driverOffers.$driverId.status': 'accepted',
         'acceptedAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
       });
@@ -6175,7 +6160,9 @@ class _HomeScreenState
               onCancelled: _resetRideState,
             ),
           ),
-        );
+        ).then((_) {
+          _resetRideState();
+        });
       }
     } catch (e) {
       debugPrint('Accept offer error: $e');
@@ -6753,9 +6740,19 @@ class _HomeScreenState
   }
 
   Future<void> _openPassengerRoutePopup() async {
+    _placesDebounce?.cancel();
     _placeSuggestions = [];
     _pickupFieldActive = false;
     _destinationFieldActive = false;
+    routeLoading = false;
+
+    if (activeRideId == null) {
+      pickupController.clear();
+      destinationController.clear();
+      _selectedPickupLocation = null;
+      _selectedDestinationLocation = null;
+    }
+
     await showModalBottomSheet<void>(
       context: context, isScrollControlled: true, backgroundColor: Colors.transparent,
       builder: (sheetContext) => StatefulBuilder(
@@ -6792,6 +6789,7 @@ class _HomeScreenState
                   return;
                 }
                 if (sheetContext.mounted) Navigator.pop(sheetContext);
+                setSheetState(() => routeLoading = false);
                 _openPassengerRideNeedPage();
               },
               icon: routeLoading
@@ -7967,6 +7965,7 @@ class _HomeScreenState
                     Marker(
                       markerId: const MarkerId('sheet_driver'),
                       position: currentLocation,
+                      anchor: const Offset(0.5, 0.5),
                       infoWindow: const InfoWindow(title: 'Driver location'),
                       icon: _driverMarkerIcon ??
                           BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
@@ -7975,6 +7974,7 @@ class _HomeScreenState
                       Marker(
                         markerId: const MarkerId('sheet_pickup'),
                         position: pickupPoint,
+                        anchor: const Offset(0.5, 0.5),
                         infoWindow: InfoWindow(title: 'A • Pickup', snippet: pickup),
                         icon: _pickupMarkerIcon ??
                             BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
@@ -7983,6 +7983,7 @@ class _HomeScreenState
                       Marker(
                         markerId: const MarkerId('sheet_destination'),
                         position: destinationPoint,
+                        anchor: const Offset(0.5, 0.5),
                         infoWindow: InfoWindow(title: 'B • Destination', snippet: destination),
                         icon: _destinationMarkerIcon ??
                             BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
@@ -8823,105 +8824,93 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
     required Color backgroundColor,
     required Color textColor,
     bool isCar = false,
-    double width = 48,
-    double height = 56,
+    double size = 45,
   }) async {
     try {
       final ui.PictureRecorder pictureRecorder = ui.PictureRecorder();
       final Canvas canvas = Canvas(pictureRecorder);
 
-      final double cx = width / 2;
-      final double cy = 18;
-      final double radius = 14;
-      final double tipY = height - 6;
+      final double cx = size / 2;
+      final double cy = size / 2;
+      final double radius = (size / 2) - 5;
 
+      // Soft ground shadow
       final Paint shadowPaint = Paint()
-        ..color = Colors.black38
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2);
-      canvas.drawOval(
-        Rect.fromCenter(center: Offset(cx, tipY + 2), width: 12, height: 4),
-        shadowPaint,
-      );
+        ..color = Colors.black26
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3);
+      canvas.drawCircle(Offset(cx, cy + 1), radius, shadowPaint);
 
-      final Path pinPath = Path();
-      pinPath.moveTo(cx - 13, cy + 6);
-      pinPath.arcToPoint(
-        Offset(cx + 13, cy + 6),
-        radius: Radius.circular(radius),
-        largeArc: true,
-      );
-      pinPath.lineTo(cx, tipY);
-      pinPath.close();
+      if (isCar) {
+        // Driver Marker (Reference Image 2): White circle with outer green ring/halo & front car silhouette
+        final Paint glowPaint = Paint()
+          ..color = const Color(0xFF4CAF50).withOpacity(0.3)
+          ..style = PaintingStyle.fill;
+        canvas.drawCircle(Offset(cx, cy), radius + 2, glowPaint);
 
-      final Paint fillPaint = Paint()
-        ..color = backgroundColor
-        ..style = PaintingStyle.fill;
-      canvas.drawPath(pinPath, fillPaint);
+        final Paint outerGreenRingPaint = Paint()
+          ..color = const Color(0xFF4CAF50)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3.0;
+        canvas.drawCircle(Offset(cx, cy), radius, outerGreenRingPaint);
 
-      final Paint borderPaint = Paint()
-        ..color = Colors.white
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.5;
-      canvas.drawPath(pinPath, borderPaint);
+        final Paint whiteFillPaint = Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.fill;
+        canvas.drawCircle(Offset(cx, cy), radius, whiteFillPaint);
 
-      final Paint innerCirclePaint = Paint()
-        ..color = Colors.white.withOpacity(0.25)
-        ..style = PaintingStyle.fill;
-      canvas.drawCircle(Offset(cx, cy), radius - 3, innerCirclePaint);
-
-      if (label.isNotEmpty) {
-        final TextPainter textPainter = TextPainter(
+        final TextPainter carPainter = TextPainter(
           text: TextSpan(
-            text: label,
+            text: String.fromCharCode(Icons.directions_car.codePoint),
             style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w900,
-              color: textColor,
+              fontSize: size * 0.48,
+              fontFamily: Icons.directions_car.fontFamily,
+              package: Icons.directions_car.fontPackage,
+              color: const Color(0xFF212121),
             ),
           ),
           textDirection: TextDirection.ltr,
         );
-        textPainter.layout();
-        textPainter.paint(
+        carPainter.layout();
+        carPainter.paint(
           canvas,
-          Offset(cx - (textPainter.width / 2), cy - (textPainter.height / 2)),
+          Offset(cx - (carPainter.width / 2), cy - (carPainter.height / 2)),
         );
-      } else if (isCar) {
-        final Paint carBodyPaint = Paint()
-          ..color = textColor
-          ..style = PaintingStyle.fill;
-
-        final RRect carBody = RRect.fromRectAndRadius(
-          Rect.fromCenter(center: Offset(cx, cy), width: 12, height: 20),
-          const Radius.circular(4),
-        );
-        canvas.drawRRect(carBody, carBodyPaint);
-
-        final Paint roofPaint = Paint()
+      } else {
+        // Flat Round Circle Marker for Pickup 'A' (Blue) and Destination 'B' (Green)
+        final Paint fillPaint = Paint()
           ..color = backgroundColor
           ..style = PaintingStyle.fill;
-        final RRect roof = RRect.fromRectAndRadius(
-          Rect.fromCenter(center: Offset(cx, cy), width: 9, height: 11),
-          const Radius.circular(2),
-        );
-        canvas.drawRRect(roof, roofPaint);
+        canvas.drawCircle(Offset(cx, cy), radius, fillPaint);
 
-        final Paint windshieldPaint = Paint()
-          ..color = textColor
-          ..style = PaintingStyle.fill;
-        canvas.drawRect(Rect.fromCenter(center: Offset(cx, cy - 4), width: 7, height: 2.5), windshieldPaint);
-        canvas.drawRect(Rect.fromCenter(center: Offset(cx, cy + 4), width: 7, height: 2), windshieldPaint);
+        final Paint borderPaint = Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3.0;
+        canvas.drawCircle(Offset(cx, cy), radius, borderPaint);
 
-        final Paint lightPaint = Paint()
-          ..color = const Color(0xFFFFEB3B)
-          ..style = PaintingStyle.fill;
-        canvas.drawCircle(Offset(cx - 4.5, cy - 9), 1.5, lightPaint);
-        canvas.drawCircle(Offset(cx + 4.5, cy - 9), 1.5, lightPaint);
+        if (label.isNotEmpty) {
+          final TextPainter textPainter = TextPainter(
+            text: TextSpan(
+              text: label,
+              style: TextStyle(
+                fontSize: size * 0.48,
+                fontWeight: FontWeight.w900,
+                color: textColor,
+              ),
+            ),
+            textDirection: TextDirection.ltr,
+          );
+          textPainter.layout();
+          textPainter.paint(
+            canvas,
+            Offset(cx - (textPainter.width / 2), cy - (textPainter.height / 2)),
+          );
+        }
       }
 
       final ui.Image image = await pictureRecorder
           .endRecording()
-          .toImage(width.toInt(), height.toInt());
+          .toImage(size.toInt(), size.toInt());
       final ByteData? byteData = await image.toByteData(format: ui.ImageByteFormat.png);
 
       if (byteData == null) return BitmapDescriptor.defaultMarker;
@@ -8947,8 +8936,8 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
       _driverMarkerIcon = await _createCustomMarkerBitmap(
         label: '',
         isCar: true,
-        backgroundColor: const Color(0xFFFFB300),
-        textColor: Colors.black,
+        backgroundColor: const Color(0xFF4CAF50),
+        textColor: const Color(0xFF212121),
       );
       if (mounted) {
         setState(() {});
@@ -9009,7 +8998,7 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
 
       if (mapController != null) {
         await mapController!.animateCamera(
-          CameraUpdate.newLatLngZoom(currentLocation, 16),
+          CameraUpdate.newLatLngZoom(currentLocation, 25),
         );
       }
     } catch (e) {
@@ -9031,7 +9020,7 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
       setState(() {
         currentLocation = LatLng(position.latitude, position.longitude);
       });
-      _updateDriverTrackingMap(forceCameraUpdate: true);
+      _updateDriverTrackingMap(forceCameraUpdate: false);
 
       if (!widget.isDemo && widget.rideId.isNotEmpty && widget.rideId != 'demo_ride') {
         try {
@@ -9222,6 +9211,7 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
             markerId: const MarkerId('ride_destination'),
             position: destinationPoint!,
             icon: _destinationMarkerIcon ?? BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
+            anchor: const Offset(0.5, 0.5),
             infoWindow: const InfoWindow(title: 'B • Destination'),
           ),
         );
@@ -9231,6 +9221,7 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
             markerId: const MarkerId('ride_pickup'),
             position: pickupPoint!,
             icon: _pickupMarkerIcon ?? BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
+            anchor: const Offset(0.5, 0.5),
             infoWindow: const InfoWindow(title: 'A • Pickup'),
           ),
         );
@@ -9249,50 +9240,39 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
       _fetchRouteBetween(routeOrigin, routeDestination, routeColor);
     }
 
-    if (mapController != null) {
-      final double distMoved = _lastAnimatedPosition == null
-          ? 999.0
-          : Geolocator.distanceBetween(
-              _lastAnimatedPosition!.latitude,
-              _lastAnimatedPosition!.longitude,
-              currentLocation.latitude,
-              currentLocation.longitude,
-            );
+    if (mapController != null && forceCameraUpdate) {
+      _lastAnimatedPosition = currentLocation;
 
-      if (forceCameraUpdate || distMoved > 2.0) {
-        _lastAnimatedPosition = currentLocation;
-
-        if (is3DNavigationMode) {
-          mapController!.animateCamera(
-            CameraUpdate.newCameraPosition(
-              CameraPosition(
-                target: currentLocation,
-                zoom: 18.2,
-                tilt: 62.0,
-                bearing: bearingAngle,
-              ),
+      if (is3DNavigationMode) {
+        mapController!.animateCamera(
+          CameraUpdate.newCameraPosition(
+            CameraPosition(
+              target: currentLocation,
+              zoom: 25,
+              tilt: 50.0,
+              bearing: bearingAngle,
             ),
-          );
-        } else {
-          final points = [currentLocation, cameraTargetPoint];
-          var minLat = points.first.latitude, maxLat = points.first.latitude;
-          var minLng = points.first.longitude, maxLng = points.first.longitude;
-          for (final p in points.skip(1)) {
-            if (p.latitude < minLat) minLat = p.latitude;
-            if (p.latitude > maxLat) maxLat = p.latitude;
-            if (p.longitude < minLng) minLng = p.longitude;
-            if (p.longitude > maxLng) maxLng = p.longitude;
-          }
-          mapController!.animateCamera(
-            CameraUpdate.newLatLngBounds(
-              LatLngBounds(
-                southwest: LatLng(minLat, minLng),
-                northeast: LatLng(maxLat, maxLng),
-              ),
-              80,
-            ),
-          );
+          ),
+        );
+      } else {
+        final points = [currentLocation, cameraTargetPoint];
+        var minLat = points.first.latitude, maxLat = points.first.latitude;
+        var minLng = points.first.longitude, maxLng = points.first.longitude;
+        for (final p in points.skip(1)) {
+          if (p.latitude < minLat) minLat = p.latitude;
+          if (p.latitude > maxLat) maxLat = p.latitude;
+          if (p.longitude < minLng) minLng = p.longitude;
+          if (p.longitude > maxLng) maxLng = p.longitude;
         }
+        mapController!.animateCamera(
+          CameraUpdate.newLatLngBounds(
+            LatLngBounds(
+              southwest: LatLng(minLat, minLng),
+              northeast: LatLng(maxLat, maxLng),
+            ),
+            80,
+          ),
+        );
       }
     }
   }
@@ -9553,7 +9533,7 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
           GoogleMap(
             initialCameraPosition: CameraPosition(
               target: currentLocation,
-              zoom: 16,
+              zoom: 25,
             ),
             myLocationEnabled: true,
             myLocationButtonEnabled: false,
@@ -9585,110 +9565,105 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
             top: 55,
             left: 14,
             right: 14,
-            child: AnimatedSlide(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeInOutCubic,
-              offset: isMapInteracting ? const Offset(0, -1.5) : Offset.zero,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF06110D),
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Colors.black38,
-                      blurRadius: 12,
-                      offset: Offset(0, 4),
-                    ),
-                  ],
-                  border: Border.all(color: const Color(0xFFB7FF18).withOpacity(0.4), width: 1.5),
-                ),
-                child: Row(
-                  children: [
-                    GestureDetector(
-                      onTap: _showCancelRideDialog,
-                      child: Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.15),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.close_rounded,
-                          color: Colors.white,
-                          size: 22,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Container(
-                      width: 40,
-                      height: 40,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF06110D),
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Colors.black38,
+                    blurRadius: 12,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+                border: Border.all(color: const Color(0xFFB7FF18).withOpacity(0.4), width: 1.5),
+              ),
+              child: Row(
+                children: [
+                  GestureDetector(
+                    onTap: _showCancelRideDialog,
+                    child: Container(
+                      width: 36,
+                      height: 36,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFB7FF18),
-                        borderRadius: BorderRadius.circular(12),
+                        color: Colors.white.withOpacity(0.15),
+                        shape: BoxShape.circle,
                       ),
                       child: const Icon(
-                        Icons.navigation_rounded,
-                        color: Colors.black,
-                        size: 24,
+                        Icons.close_rounded,
+                        color: Colors.white,
+                        size: 22,
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            driverRidePhase == 'in_progress'
-                                ? 'Heading to Destination'
-                                : 'Heading to Pickup',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w900,
-                              fontSize: 15,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            driverRidePhase == 'in_progress'
-                                ? 'Driver Focus Mode'
-                                : 'Follow route to passenger',
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
-                      ),
+                  ),
+                  const SizedBox(width: 10),
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFB7FF18),
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
+                    child: const Icon(
+                      Icons.navigation_rounded,
+                      color: Colors.black,
+                      size: 24,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          _getFormattedEtaTime(),
+                          driverRidePhase == 'in_progress'
+                              ? 'Heading to Destination'
+                              : 'Heading to Pickup',
                           style: const TextStyle(
-                            color: Color(0xFFB7FF18),
+                            color: Colors.white,
                             fontWeight: FontWeight.w900,
-                            fontSize: 18,
+                            fontSize: 15,
                           ),
                         ),
-                        const Text(
-                          'ETA',
-                          style: TextStyle(
-                            color: Colors.white60,
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
+                        const SizedBox(height: 2),
+                        Text(
+                          driverRidePhase == 'in_progress'
+                              ? 'Driver Focus Mode'
+                              : 'Follow route to passenger',
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                       ],
                     ),
-                  ],
-                ),
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _getFormattedEtaTime(),
+                        style: const TextStyle(
+                          color: Color(0xFFB7FF18),
+                          fontWeight: FontWeight.w900,
+                          fontSize: 18,
+                        ),
+                      ),
+                      const Text(
+                        'ETA',
+                        style: TextStyle(
+                          color: Colors.white60,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ),
@@ -9698,97 +9673,54 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
             child: Column(
               children: [
                 const Spacer(),
-                AnimatedSlide(
-                  duration: const Duration(milliseconds: 300),
-                  curve: Curves.easeInOutCubic,
-                  offset: isMapInteracting ? const Offset(0, 1.5) : Offset.zero,
-                  child: AnimatedOpacity(
-                    duration: const Duration(milliseconds: 250),
-                    opacity: isMapInteracting ? 0.0 : 1.0,
-                    child: Column(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                          child: Column(
-                            children: [
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    FloatingActionButton.small(
-                                      heroTag: 'tracking_turn_btn',
-                                      backgroundColor: is3DNavigationMode ? const Color(0xFF0F9D58) : Colors.white,
-                                      elevation: 3,
-                                      onPressed: () {
-                                        setState(() {
-                                          is3DNavigationMode = !is3DNavigationMode;
-                                        });
-                                        _updateDriverTrackingMap(forceCameraUpdate: true);
-                                      },
-                                      child: Icon(
-                                        is3DNavigationMode ? Icons.navigation_rounded : Icons.map_outlined,
-                                        color: is3DNavigationMode ? Colors.white : Colors.black87,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    FloatingActionButton.small(
-                                      heroTag: 'tracking_location_btn',
-                                      backgroundColor: const Color(0xFF22282F),
-                                      elevation: 3,
-                                      onPressed: _getCurrentLocation,
-                                      child: locationLoading
-                                          ? const SizedBox(
-                                              width: 20,
-                                              height: 20,
-                                              child: CircularProgressIndicator(strokeWidth: 2),
-                                            )
-                                          : const Icon(
-                                              Icons.near_me_rounded,
-                                              color: Colors.white,
-                                            ),
-                                    ),
-                                  ],
-                                ),
+                Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(right: 16, bottom: 12),
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            FloatingActionButton.small(
+                              heroTag: 'tracking_turn_btn',
+                              backgroundColor: is3DNavigationMode ? const Color(0xFF0F9D58) : Colors.white,
+                              elevation: 3,
+                              onPressed: () {
+                                setState(() {
+                                  is3DNavigationMode = !is3DNavigationMode;
+                                });
+                                _updateDriverTrackingMap(forceCameraUpdate: true);
+                              },
+                              child: Icon(
+                                is3DNavigationMode ? Icons.explore_rounded : Icons.map_rounded,
+                                color: is3DNavigationMode ? Colors.white : Colors.black87,
                               ),
-                              const SizedBox(height: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF86E329),
-                                  borderRadius: BorderRadius.circular(24),
-                                  boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 8)],
-                                ),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      width: 32,
-                                      height: 32,
-                                      decoration: const BoxDecoration(
-                                        color: Color(0xFF06110D),
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: const Icon(Icons.shield_outlined, color: Color(0xFF86E329), size: 19),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    const Expanded(
-                                      child: Text(
-                                        'Learn more how we protect you during rides',
-                                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF06110D)),
-                                      ),
-                                    ),
-                                    const Icon(Icons.chevron_right_rounded, color: Color(0xFF06110D)),
-                                  ],
-                                ),
+                            ),
+                            const SizedBox(width: 8),
+                            FloatingActionButton.small(
+                              heroTag: 'tracking_location_btn',
+                              backgroundColor: const Color(0xFF22282F),
+                              elevation: 3,
+                              onPressed: _getCurrentLocation,
+                              child: locationLoading
+                                  ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                              )
+                                  : const Icon(
+                                Icons.my_location_rounded,
+                                color: Colors.white,
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-
-                        _driverLiveTrackingPanel(),
-                      ],
+                      ),
                     ),
-                  ),
+
+                    _driverLiveTrackingPanel(),
+                  ],
                 ),
               ],
             ),
@@ -10091,7 +10023,7 @@ class _PassengerLiveTrackingScreenState
   ============================================================ */
 
   Future<void> _initCustomMarkers() async {
-    final aIcon = await _createGreenAMarker();
+    final aIcon = await _createBlueAMarker();
     final dIcon = await _createDriverMarker();
     if (!mounted) return;
     setState(() {
@@ -10101,42 +10033,25 @@ class _PassengerLiveTrackingScreenState
     _updateMarkers();
   }
 
-  // Green Circle Marker with White "A" for Passenger Pickup
-  Future<BitmapDescriptor> _createGreenAMarker() async {
+  // Blue Flat Circle Marker with White "A" for Passenger Pickup
+  Future<BitmapDescriptor> _createBlueAMarker() async {
     try {
       final ui.PictureRecorder pictureRecorder = ui.PictureRecorder();
       final Canvas canvas = Canvas(pictureRecorder);
-      const double width = 64;
-      const double height = 76;
-      const double cx = 32;
-      const double cy = 28;
-      const double radius = 22;
+      const double size = 56;
+      const double cx = size / 2;
+      const double cy = size / 2;
+      const double radius = (size / 2) - 5;
 
-      // Ground Shadow
+      // Soft ground shadow
       final Paint shadowPaint = Paint()
         ..color = Colors.black26
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3);
-      canvas.drawOval(
-        Rect.fromCenter(center: const Offset(cx, 68), width: 18, height: 6),
-        shadowPaint,
-      );
+      canvas.drawCircle(const Offset(cx, cy + 1), radius, shadowPaint);
 
-      // Pin Stem Line
-      final Paint stemPaint = Paint()
-        ..color = const Color(0xFF0F9D58)
-        ..strokeWidth = 3.5
-        ..style = PaintingStyle.stroke;
-      canvas.drawLine(const Offset(cx, cy + radius), const Offset(cx, 64), stemPaint);
-
-      // Stem Dot
-      final Paint dotPaint = Paint()
-        ..color = const Color(0xFF0F9D58)
-        ..style = PaintingStyle.fill;
-      canvas.drawCircle(const Offset(cx, 64), 4.5, dotPaint);
-
-      // Main Circle Background
+      // Main Blue Circle Background
       final Paint circlePaint = Paint()
-        ..color = const Color(0xFF0F9D58)
+        ..color = const Color(0xFF1E88E5)
         ..style = PaintingStyle.fill;
       canvas.drawCircle(const Offset(cx, cy), radius, circlePaint);
 
@@ -10152,7 +10067,7 @@ class _PassengerLiveTrackingScreenState
         text: const TextSpan(
           text: 'A',
           style: TextStyle(
-            fontSize: 24,
+            fontSize: size * 0.48,
             fontWeight: FontWeight.w900,
             color: Colors.white,
           ),
@@ -10166,118 +10081,74 @@ class _PassengerLiveTrackingScreenState
       );
 
       final ui.Image image =
-      await pictureRecorder.endRecording().toImage(width.toInt(), height.toInt());
+      await pictureRecorder.endRecording().toImage(size.toInt(), size.toInt());
       final ByteData? byteData =
       await image.toByteData(format: ui.ImageByteFormat.png);
 
-      if (byteData == null) return BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen);
+      if (byteData == null) return BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure);
       return BitmapDescriptor.bytes(byteData.buffer.asUint8List());
     } catch (e) {
       debugPrint('Error creating A marker: $e');
-      return BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen);
+      return BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure);
     }
   }
 
-  // Driver Marker: Blue Profile Avatar Circle + Attached Green Bike Icon Badge
+  // Driver Marker (Reference Image 2): White circle with soft green outer halo & front car silhouette
   Future<BitmapDescriptor> _createDriverMarker() async {
     try {
       final ui.PictureRecorder pictureRecorder = ui.PictureRecorder();
       final Canvas canvas = Canvas(pictureRecorder);
-      const double width = 80;
-      const double height = 90;
-      const double cx = 40;
-      const double cy = 30;
-      const double radius = 24;
+      const double size = 56;
+      const double cx = size / 2;
+      const double cy = size / 2;
+      const double radius = (size / 2) - 5;
 
-      // Ground Shadow
+      // Soft ground shadow
       final Paint shadowPaint = Paint()
         ..color = Colors.black26
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3);
-      canvas.drawOval(
-        Rect.fromCenter(center: const Offset(cx, 82), width: 22, height: 7),
-        shadowPaint,
-      );
+      canvas.drawCircle(const Offset(cx, cy + 1), radius, shadowPaint);
 
-      // Pin Stem Line
-      final Paint stemPaint = Paint()
-        ..color = const Color(0xFF1976D2)
-        ..strokeWidth = 3.5
-        ..style = PaintingStyle.stroke;
-      canvas.drawLine(const Offset(cx, cy + radius), const Offset(cx, 78), stemPaint);
-
-      // Stem Dot
-      final Paint dotPaint = Paint()
-        ..color = const Color(0xFF1976D2)
+      // Outer soft green halo ring
+      final Paint glowPaint = Paint()
+        ..color = const Color(0xFF4CAF50).withOpacity(0.3)
         ..style = PaintingStyle.fill;
-      canvas.drawCircle(const Offset(cx, 78), 4.5, dotPaint);
+      canvas.drawCircle(const Offset(cx, cy), radius + 2, glowPaint);
 
-      // Blue Main Circle
-      final Paint bluePaint = Paint()
-        ..color = const Color(0xFF1976D2)
-        ..style = PaintingStyle.fill;
-      canvas.drawCircle(const Offset(cx, cy), radius, bluePaint);
-
-      // White Border
-      final Paint borderPaint = Paint()
-        ..color = Colors.white
+      // Green Ring Border
+      final Paint outerGreenRingPaint = Paint()
+        ..color = const Color(0xFF4CAF50)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 3.0;
-      canvas.drawCircle(const Offset(cx, cy), radius, borderPaint);
+      canvas.drawCircle(const Offset(cx, cy), radius, outerGreenRingPaint);
 
-      // Person Head & Torso Silhouette
-      final Paint personPaint = Paint()
+      // White circle fill
+      final Paint whiteFillPaint = Paint()
         ..color = Colors.white
         ..style = PaintingStyle.fill;
+      canvas.drawCircle(const Offset(cx, cy), radius, whiteFillPaint);
 
-      // Head
-      canvas.drawCircle(const Offset(cx, cy - 7), 7, personPaint);
-
-      // Body Arc
-      final Path bodyPath = Path();
-      bodyPath.addArc(
-        Rect.fromCenter(center: Offset(cx, cy + 13), width: 26, height: 22),
-        math.pi,
-        math.pi,
-      );
-      canvas.drawPath(bodyPath, personPaint);
-
-      // Attached Green Bike Badge Circle (Bottom Center-Left of Main Circle)
-      const double bikeCx = cx - 14;
-      const double bikeCy = cy + 24;
-      const double bikeRadius = 14;
-
-      final Paint greenBadgePaint = Paint()
-        ..color = const Color(0xFF86E33B)
-        ..style = PaintingStyle.fill;
-      canvas.drawCircle(const Offset(bikeCx, bikeCy), bikeRadius, greenBadgePaint);
-
-      final Paint greenBadgeBorder = Paint()
-        ..color = Colors.white
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.5;
-      canvas.drawCircle(const Offset(bikeCx, bikeCy), bikeRadius, greenBadgeBorder);
-
-      // Bike Icon inside Green Badge
-      final TextPainter bikePainter = TextPainter(
+      // Car Icon in center (front car silhouette)
+      final TextPainter carPainter = TextPainter(
         text: TextSpan(
-          text: String.fromCharCode(Icons.two_wheeler.codePoint),
+          text: String.fromCharCode(Icons.directions_car.codePoint),
           style: TextStyle(
-            fontSize: 16,
-            fontFamily: Icons.two_wheeler.fontFamily,
-            package: Icons.two_wheeler.fontPackage,
-            color: Colors.black87,
+            fontSize: size * 0.48,
+            fontFamily: Icons.directions_car.fontFamily,
+            package: Icons.directions_car.fontPackage,
+            color: const Color(0xFF212121),
           ),
         ),
         textDirection: TextDirection.ltr,
       );
-      bikePainter.layout();
-      bikePainter.paint(
+      carPainter.layout();
+      carPainter.paint(
         canvas,
-        Offset(bikeCx - (bikePainter.width / 2), bikeCy - (bikePainter.height / 2)),
+        Offset(cx - (carPainter.width / 2), cy - (carPainter.height / 2)),
       );
 
       final ui.Image image =
-      await pictureRecorder.endRecording().toImage(width.toInt(), height.toInt());
+      await pictureRecorder.endRecording().toImage(size.toInt(), size.toInt());
       final ByteData? byteData =
       await image.toByteData(format: ui.ImageByteFormat.png);
 
@@ -10423,7 +10294,8 @@ class _PassengerLiveTrackingScreenState
           markerId: const MarkerId('passenger_pickup_A'),
           position: _pickupLocation!,
           icon: _passengerAMarkerIcon ??
-              BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
+              BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
+          anchor: const Offset(0.5, 0.5),
           infoWindow: const InfoWindow(title: 'Pickup Location A'),
         ),
       );
@@ -10437,6 +10309,7 @@ class _PassengerLiveTrackingScreenState
           position: _driverLocation!,
           icon: _driverMarkerIcon ??
               BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
+          anchor: const Offset(0.5, 0.5),
           infoWindow: InfoWindow(title: _driverName),
         ),
       );
