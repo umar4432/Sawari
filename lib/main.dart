@@ -16,6 +16,56 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import 'firebase_options.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+/* ============================================================
+   PHONE CALL LAUNCHER HELPER
+============================================================ */
+
+Future<void> launchNativePhoneApp(String phoneNumber, BuildContext context) async {
+  final raw = phoneNumber.trim();
+  if (raw.isEmpty) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Phone number not available for this user.')),
+      );
+    }
+    return;
+  }
+  // Keep digits and leading '+'
+  final cleanPhone = raw.replaceAll(RegExp(r'[^\d+]'), '');
+  if (cleanPhone.isEmpty) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Invalid phone number format.')),
+      );
+    }
+    return;
+  }
+
+  final Uri uri = Uri(scheme: 'tel', path: cleanPhone);
+  try {
+    bool launched = false;
+    if (await canLaunchUrl(uri)) {
+      launched = await launchUrl(uri);
+    }
+    if (!launched) {
+      launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+    if (!launched && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not launch phone app for $cleanPhone')),
+      );
+    }
+  } catch (e) {
+    debugPrint('Error launching phone call: $e');
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to open phone app: $e')),
+      );
+    }
+  }
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -2230,6 +2280,8 @@ class _RideHistoryScreenState extends State<RideHistoryScreen>
                             fontSize: 13,
                           ),
                         ),
+                        const SizedBox(width: 8),
+                        buildPaymentMethodIcon(data['paymentMethod']?.toString() ?? 'Cash', size: 14),
                       ],
                     ),
                     Text(
@@ -3547,18 +3599,198 @@ class _PassengerRideNeedScreenState extends State<PassengerRideNeedScreen> {
   Widget _option(String title, IconData icon, String subtitle) { final on = selected == title; return GestureDetector(onTap: () => setState(() => selected = title), child: AnimatedContainer(duration: const Duration(milliseconds: 180), padding: const EdgeInsets.all(16), decoration: BoxDecoration(gradient: on ? const LinearGradient(colors: [Color(0xFFB7FF18), Color(0xFF5EFF9A)]) : const LinearGradient(colors: [Color(0xFF10221C), Color(0xFF091712)]), borderRadius: BorderRadius.circular(21), border: Border.all(color: on ? const Color(0xFFB7FF18) : const Color(0x335EFF9A), width: on ? 2 : 1), boxShadow: on ? const [BoxShadow(color: Color(0x445EFF9A), blurRadius: 20)] : const []), child: Row(children: [Container(width: 52, height: 52, decoration: BoxDecoration(color: on ? const Color(0x3306100B) : const Color(0x1FB7FF18), borderRadius: BorderRadius.circular(16)), child: Icon(icon, color: on ? const Color(0xFF06110D) : const Color(0xFFB7FF18), size: 28)), const SizedBox(width: 14), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: TextStyle(color: on ? const Color(0xFF06110D) : Colors.white, fontSize: 17, fontWeight: FontWeight.w900)), const SizedBox(height: 4), Text(subtitle, style: TextStyle(color: on ? const Color(0x9906110D) : Colors.white60, fontSize: 12))])), Icon(on ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded, color: on ? const Color(0xFF06110D) : Colors.white38)]))); }
 }
 
+/* ============================================================
+   PAYMENT METHOD HELPERS & BOTTOM SHEET
+============================================================ */
+
+Widget buildPaymentMethodIcon(String method, {double size = 28}) {
+  String assetPath;
+  switch (method) {
+    case 'EasyPaisa':
+      assetPath = 'assests/easypaisa.png';
+      break;
+    case 'JazzCash':
+      assetPath = 'assests/jazzcash.png';
+      break;
+    case 'Cash':
+    default:
+      assetPath = 'assests/cash.png';
+      break;
+  }
+  return ClipRRect(
+    borderRadius: BorderRadius.circular(size * 0.2),
+    child: Image.asset(
+      assetPath,
+      width: size,
+      height: size,
+      fit: BoxFit.contain,
+      errorBuilder: (context, error, stackTrace) {
+        return Icon(
+          method == 'Cash' ? Icons.payments_rounded : Icons.account_balance_wallet_rounded,
+          size: size,
+          color: const Color(0xFF0F9D58),
+        );
+      },
+    ),
+  );
+}
+
+class _JazzCashLogoPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final redPaint = Paint()
+      ..color = const Color(0xFFD50000)
+      ..style = PaintingStyle.fill;
+    final yellowPaint = Paint()
+      ..color = const Color(0xFFFFC107)
+      ..style = PaintingStyle.fill;
+
+    final pathRed = Path()
+      ..moveTo(size.width * 0.1, size.height * 0.1)
+      ..cubicTo(size.width * 0.7, size.height * 0.05, size.width * 0.1, size.height * 0.95, size.width * 0.5, size.height * 0.85)
+      ..lineTo(size.width * 0.3, size.height * 0.5)
+      ..close();
+    canvas.drawPath(pathRed, redPaint);
+
+    final pathYellow = Path()
+      ..moveTo(size.width * 0.5, size.height * 0.15)
+      ..cubicTo(size.width * 0.95, size.height * 0.35, size.width * 0.35, size.height * 0.95, size.width * 0.85, size.height * 0.85)
+      ..lineTo(size.width * 0.6, size.height * 0.5)
+      ..close();
+    canvas.drawPath(pathYellow, yellowPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+Future<String?> showPaymentMethodsBottomSheet(BuildContext context, String currentMethod) {
+  return showModalBottomSheet<String>(
+    context: context,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (sheetContext) {
+      String selected = currentMethod;
+      return StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      const Center(
+                        child: Text(
+                          'Payment methods',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.black87,
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        right: 0,
+                        child: GestureDetector(
+                          onTap: () => Navigator.pop(sheetContext),
+                          child: Container(
+                            width: 32,
+                            height: 32,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFFF2F4F7),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.close_rounded,
+                              size: 18,
+                              color: Colors.black87,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  ...['Cash', 'EasyPaisa', 'JazzCash'].map((method) {
+                    final isSelected = selected == method;
+                    return InkWell(
+                      onTap: () async {
+                        setSheetState(() => selected = method);
+                        await Future.delayed(const Duration(milliseconds: 150));
+                        if (sheetContext.mounted) {
+                          Navigator.pop(sheetContext, method);
+                        }
+                      },
+                      child: Container(
+                        margin: const EdgeInsets.only(bottom: 4),
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        decoration: BoxDecoration(
+                          color: isSelected ? const Color(0xFFE1F5FE) : Colors.transparent,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          children: [
+                            buildPaymentMethodIcon(method, size: 28),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Text(
+                                method,
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                                  color: Colors.black87,
+                                ),
+                              ),
+                            ),
+                            if (isSelected)
+                              const Icon(
+                                Icons.check_rounded,
+                                color: Color(0xFF2962FF),
+                                size: 22,
+                              ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
+}
+
 class PassengerFareScreen extends StatefulWidget {
   final String pickup, destination, rideType;
-  const PassengerFareScreen({super.key, required this.pickup, required this.destination, required this.rideType});
+  final String initialPaymentMethod;
+
+  const PassengerFareScreen({
+    super.key,
+    required this.pickup,
+    required this.destination,
+    required this.rideType,
+    this.initialPaymentMethod = 'Cash',
+  });
+
   @override State<PassengerFareScreen> createState() => _PassengerFareScreenState();
 }
+
 class _PassengerFareScreenState extends State<PassengerFareScreen> {
   final controller = TextEditingController();
-  @override void dispose() { controller.dispose(); super.dispose(); }
+  late String selectedPaymentMethod;
 
   @override
   void initState() {
     super.initState();
+    selectedPaymentMethod = widget.initialPaymentMethod;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         ScaffoldMessenger.of(context).clearSnackBars();
@@ -3567,25 +3799,142 @@ class _PassengerFareScreenState extends State<PassengerFareScreen> {
   }
 
   @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: const Color(0xFF06110D),
-    appBar: AppBar(backgroundColor: Colors.transparent, foregroundColor: Colors.white, elevation: 0, leading: IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back_rounded)), title: const Text('Set Your Fare', style: TextStyle(fontWeight: FontWeight.w900))),
-    body: SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(18, 12, 18, 18), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Expanded(
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(width: double.infinity, padding: const EdgeInsets.all(17), decoration: BoxDecoration(color: const Color(0xFF10221C), borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0x335EFF9A))), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(widget.pickup, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)), const Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Icon(Icons.more_vert_rounded, color: Color(0xFFB7FF18), size: 18)), Text(widget.destination, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)), const SizedBox(height: 12), Text(widget.rideType, style: const TextStyle(color: Color(0xFFB7FF18), fontWeight: FontWeight.w800))])),
-              const SizedBox(height: 24), const Text('Your offer', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)), const SizedBox(height: 7), const Text('Set the fare you are comfortable offering to drivers.', style: TextStyle(color: Colors.white60, fontSize: 13)), const SizedBox(height: 14),
-              TextField(controller: controller, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w900), decoration: InputDecoration(prefixText: 'Rs. ', prefixStyle: const TextStyle(color: Color(0xFFB7FF18), fontSize: 23, fontWeight: FontWeight.w900), hintText: '0', hintStyle: const TextStyle(color: Colors.white24, fontSize: 25), filled: true, fillColor: const Color(0xFF10221C), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: const BorderSide(color: Color(0x335EFF9A))), focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: const BorderSide(color: Color(0xFFB7FF18), width: 1.5)))),
-              const SizedBox(height: 16),
-            ],
-          ),
+    appBar: AppBar(
+      backgroundColor: Colors.transparent,
+      foregroundColor: Colors.white,
+      elevation: 0,
+      leading: IconButton(
+        onPressed: () => Navigator.pop(context),
+        icon: const Icon(Icons.arrow_back_rounded),
+      ),
+      title: const Text('Set Your Fare', style: TextStyle(fontWeight: FontWeight.w900)),
+    ),
+    body: SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(17),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF10221C),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: const Color(0x335EFF9A)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(widget.pickup, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 6),
+                            child: Icon(Icons.more_vert_rounded, color: Color(0xFFB7FF18), size: 18),
+                          ),
+                          Text(widget.destination, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 12),
+                          Text(widget.rideType, style: const TextStyle(color: Color(0xFFB7FF18), fontWeight: FontWeight.w800)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    const Text('Your offer', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
+                    const SizedBox(height: 7),
+                    const Text('Set the fare you are comfortable offering to drivers.', style: TextStyle(color: Colors.white60, fontSize: 13)),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: controller,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      style: const TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w900),
+                      decoration: InputDecoration(
+                        prefixText: 'Rs. ',
+                        prefixStyle: const TextStyle(color: Color(0xFFB7FF18), fontSize: 23, fontWeight: FontWeight.w900),
+                        hintText: '0',
+                        hintStyle: const TextStyle(color: Colors.white24, fontSize: 25),
+                        filled: true,
+                        fillColor: const Color(0xFF10221C),
+                        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: const BorderSide(color: Color(0x335EFF9A))),
+                        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: const BorderSide(color: Color(0xFFB7FF18), width: 1.5)),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                GestureDetector(
+                  onTap: () async {
+                    final newMethod = await showPaymentMethodsBottomSheet(context, selectedPaymentMethod);
+                    if (newMethod != null && mounted) {
+                      setState(() {
+                        selectedPaymentMethod = newMethod;
+                      });
+                    }
+                  },
+                  child: Container(
+                    width: 58,
+                    height: 58,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF10221C),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: const Color(0x335EFF9A)),
+                    ),
+                    child: Center(
+                      child: buildPaymentMethodIcon(selectedPaymentMethod, size: 28),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: SizedBox(
+                    height: 58,
+                    child: ElevatedButton(
+                      onPressed: () {
+                        final fare = double.tryParse(controller.text.trim());
+                        if (fare == null || fare <= 0) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Valid fare enter karo.')),
+                          );
+                          return;
+                        }
+                        Navigator.pop(context, {
+                          'fare': controller.text.trim(),
+                          'paymentMethod': selectedPaymentMethod,
+                        });
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFB7FF18),
+                        foregroundColor: const Color(0xFF06110D),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                      ),
+                      child: const Text(
+                        'Find drivers',
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
-      SizedBox(width: double.infinity, height: 58, child: ElevatedButton.icon(onPressed: () { final fare = double.tryParse(controller.text.trim()); if (fare == null || fare <= 0) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Valid fare enter karo.'))); return; } Navigator.pop(context, controller.text.trim()); }, icon: const Icon(Icons.search_rounded), label: const Text('Find Ride', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)), style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFB7FF18), foregroundColor: const Color(0xFF06110D), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)))))
-    ]))),
+    ),
   );
 }
 
@@ -3883,6 +4232,7 @@ class _HomeScreenState
 
   String selectedRole = 'Passenger';
   String selectedRide = 'Ride';
+  String selectedPaymentMethod = 'Cash';
 
   String? activeRideId;
   String driverRidePhase = 'heading_to_pickup';
@@ -5057,6 +5407,7 @@ class _HomeScreenState
     final fare = data['fare'] ?? 0;
     final rideType = data['rideType'] ?? 'Ride';
     final passengerName = data['passengerName'] ?? 'Passenger';
+    final paymentMethod = (data['paymentMethod'] ?? 'Cash').toString();
 
     showDialog(
       context: context,
@@ -5077,6 +5428,14 @@ class _HomeScreenState
             const SizedBox(height: 6),
             Text('Ride type: $rideType'),
             Text('Passenger offer: Rs. $fare'),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                buildPaymentMethodIcon(paymentMethod, size: 16),
+                const SizedBox(width: 6),
+                Text('Payment: $paymentMethod', style: const TextStyle(fontWeight: FontWeight.w600)),
+              ],
+            ),
           ],
         ),
         actions: [
@@ -5138,7 +5497,17 @@ class _HomeScreenState
     try {
       final user = currentUser!;
       final driverName = user.displayName ?? 'Driver';
-      final driverPhone = user.phoneNumber ?? '';
+      String driverPhone = user.phoneNumber ?? '';
+      if (driverPhone.trim().isEmpty) {
+        try {
+          final dDoc = await firestore.collection('users').doc(user.uid).get();
+          driverPhone = dDoc.data()?['phone']?.toString() ?? '';
+          if (driverPhone.trim().isEmpty) {
+            final dDoc2 = await firestore.collection('drivers').doc(user.uid).get();
+            driverPhone = dDoc2.data()?['phone']?.toString() ?? '';
+          }
+        } catch (_) {}
+      }
 
       await firestore.collection('rides').doc(rideId).set({
         'driverOffers': {
@@ -5222,12 +5591,20 @@ class _HomeScreenState
     }
 
     try {
+      String passengerPhone = user.phoneNumber ?? '';
+      if (passengerPhone.trim().isEmpty) {
+        try {
+          final pDoc = await firestore.collection('users').doc(user.uid).get();
+          passengerPhone = pDoc.data()?['phone']?.toString() ?? '';
+        } catch (_) {}
+      }
       // Keep the existing Firestore ride document so history and passenger
       // status screens continue to work, and mirror the same ride to RTDB.
       final rideRef = firestore.collection('rides').doc();
       final rideData = <String, dynamic>{
         'passengerId': user.uid,
         'passengerName': user.displayName ?? 'Passenger',
+        'passengerPhone': passengerPhone,
         'passengerEmail': user.email ?? '',
         'pickup': pickup,
         'destination': destination,
@@ -5237,6 +5614,7 @@ class _HomeScreenState
         'destinationLng': _selectedDestinationLocation?.longitude,
         'rideType': selectedRide,
         'fare': fare,
+        'paymentMethod': selectedPaymentMethod,
         'currency': 'PKR',
         'status': 'searching',
         'driverId': null,
@@ -5251,6 +5629,7 @@ class _HomeScreenState
         'rideId': rideRef.id,
         'passengerId': user.uid,
         'passengerName': user.displayName ?? 'Passenger',
+        'passengerPhone': passengerPhone,
         'pickup': pickup,
         'destination': destination,
         'pickupLat': (_selectedPickupLocation ?? currentLocation).latitude,
@@ -5259,6 +5638,7 @@ class _HomeScreenState
         'destinationLng': _selectedDestinationLocation?.longitude,
         'rideType': selectedRide,
         'fare': fare,
+        'paymentMethod': selectedPaymentMethod,
         'currency': 'PKR',
         'status': 'searching',
         'driverId': null,
@@ -5300,6 +5680,17 @@ class _HomeScreenState
     }
 
     try {
+      String driverPhone = user.phoneNumber ?? '';
+      if (driverPhone.trim().isEmpty) {
+        try {
+          final dDoc = await firestore.collection('users').doc(user.uid).get();
+          driverPhone = dDoc.data()?['phone']?.toString() ?? '';
+          if (driverPhone.trim().isEmpty) {
+            final dDoc2 = await firestore.collection('drivers').doc(user.uid).get();
+            driverPhone = dDoc2.data()?['phone']?.toString() ?? '';
+          }
+        } catch (_) {}
+      }
       final rideRef = realtimeDatabase.ref('rideRequests/$rideId');
       final result = await rideRef.runTransaction((currentData) {
         if (currentData is! Map) return rtdb.Transaction.abort();
@@ -5308,7 +5699,7 @@ class _HomeScreenState
         data['status'] = 'accepted';
         data['driverId'] = user.uid;
         data['driverName'] = user.displayName ?? 'Driver';
-        data['driverPhone'] = user.phoneNumber ?? '';
+        data['driverPhone'] = driverPhone;
         data['acceptedAt'] = rtdb.ServerValue.timestamp;
         data['updatedAt'] = rtdb.ServerValue.timestamp;
         return rtdb.Transaction.success(data);
@@ -5323,7 +5714,7 @@ class _HomeScreenState
         'status': 'accepted',
         'driverId': user.uid,
         'driverName': user.displayName ?? 'Driver',
-        'driverPhone': user.phoneNumber ?? '',
+        'driverPhone': driverPhone,
         'acceptedAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
       });
@@ -5559,6 +5950,7 @@ class _HomeScreenState
                 final destination = data['destination'] ?? '';
                 final rideType = data['rideType'] ?? 'Private ride';
                 final serverFare = (data['fare'] as num?)?.toDouble() ?? 0.0;
+                final paymentMethod = (data['paymentMethod'] ?? 'Cash').toString();
 
                 if (originalFare == null) {
                   originalFare = serverFare;
@@ -5588,6 +5980,7 @@ class _HomeScreenState
                           vehicleColor: data['vehicleColor']?.toString(),
                           vehiclePlate: data['vehiclePlate']?.toString(),
                           driverRating: data['driverRating']?.toString(),
+                          paymentMethod: paymentMethod,
                           onCancelled: _resetRideState,
                         ),
                       ),
@@ -5920,13 +6313,20 @@ class _HomeScreenState
                                         color: Colors.grey.shade200,
                                         borderRadius: BorderRadius.circular(6),
                                       ),
-                                      child: const Text(
-                                        'Cash',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                          color: Colors.black87,
-                                        ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          buildPaymentMethodIcon(paymentMethod, size: 14),
+                                          const SizedBox(width: 5),
+                                          Text(
+                                            paymentMethod,
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.bold,
+                                              color: Colors.black87,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ],
@@ -7095,9 +7495,28 @@ class _HomeScreenState
   }
 
   Future<void> _openPassengerFarePage() async {
-    final fare = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => PassengerFareScreen(pickup: pickupController.text.trim(), destination: destinationController.text.trim(), rideType: selectedRide)));
-    if (fare == null || !mounted) return;
-    fareController.text = fare;
+    final result = await Navigator.push<dynamic>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PassengerFareScreen(
+          pickup: pickupController.text.trim(),
+          destination: destinationController.text.trim(),
+          rideType: selectedRide,
+          initialPaymentMethod: selectedPaymentMethod,
+        ),
+      ),
+    );
+    if (result == null || !mounted) return;
+    if (result is Map) {
+      fareController.text = (result['fare'] ?? '').toString();
+      if (result['paymentMethod'] != null) {
+        setState(() {
+          selectedPaymentMethod = result['paymentMethod'].toString();
+        });
+      }
+    } else if (result is String) {
+      fareController.text = result;
+    }
     await _createRideRequest();
   }
 
@@ -7401,17 +7820,18 @@ class _HomeScreenState
                     ),
                   ),
                   const SizedBox(height: 10),
-                  InkWell(
-                    onTap: () => _chatWithPassenger(passengerName),
-                    borderRadius: BorderRadius.circular(22),
-                    child: Container(
-                      width: 44,
-                      height: 44,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFF86E329),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.chat_bubble_rounded, color: Color(0xFF06110D), size: 22),
+                  ChatIconWithBadge(
+                    rideId: (rideData['rideId'] ?? rideData['id'] ?? activeRideId ?? 'active_ride').toString(),
+                    currentUserId: auth.currentUser?.uid ?? 'driver_user',
+                    currentUserRole: 'driver',
+                    size: 44,
+                    backgroundColor: const Color(0xFF86E329),
+                    iconColor: const Color(0xFF06110D),
+                    icon: Icons.chat_bubble_rounded,
+                    onTap: () => _chatWithPassenger(
+                      passengerName,
+                      rideId: (rideData['rideId'] ?? rideData['id'] ?? activeRideId ?? 'active_ride').toString(),
+                      passengerPhone: passengerPhone,
                     ),
                   ),
                 ],
@@ -7527,65 +7947,45 @@ class _HomeScreenState
     );
   }
 
-  void _callPassenger(String phone) {
-    _showMessage(phone.isNotEmpty ? 'Calling $phone...' : 'Calling passenger (Muhammad)...');
+  Future<void> _callPassenger(String phone) async {
+    String passengerPhone = phone.trim();
+    if (passengerPhone.isEmpty && activeRideId != null) {
+      try {
+        final doc = await firestore.collection('rides').doc(activeRideId).get();
+        if (doc.exists) {
+          passengerPhone = doc.data()?['passengerPhone']?.toString() ?? '';
+          final passengerId = doc.data()?['passengerId']?.toString();
+          if (passengerPhone.isEmpty && passengerId != null && passengerId.isNotEmpty) {
+            final uDoc = await firestore.collection('users').doc(passengerId).get();
+            passengerPhone = uDoc.data()?['phone']?.toString() ?? '';
+          }
+        }
+      } catch (e) {
+        debugPrint('Error fetching passenger phone: $e');
+      }
+    }
+    if (mounted) {
+      await launchNativePhoneApp(passengerPhone, context);
+    }
   }
 
-  void _chatWithPassenger(String name) {
-    final messageController = TextEditingController();
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: const Color(0xFF06110D),
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(18, 18, 18, MediaQuery.of(ctx).viewInsets.bottom + 18),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Text('Chat with $name', style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)),
-                const Spacer(),
-                IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close_rounded, color: Colors.white70)),
-              ],
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: messageController,
-              style: const TextStyle(color: Colors.white),
-              decoration: InputDecoration(
-                hintText: 'Type your message...',
-                hintStyle: const TextStyle(color: Colors.white38),
-                filled: true,
-                fillColor: const Color(0xFF10221C),
-                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: Color(0x335EFF9A))),
-                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: Color(0xFFB7FF18))),
-              ),
-            ),
-            const SizedBox(height: 14),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton.icon(
-                onPressed: () {
-                  final txt = messageController.text.trim();
-                  Navigator.pop(ctx);
-                  if (txt.isNotEmpty) {
-                    _showMessage('Message sent to $name: "$txt"');
-                  }
-                },
-                icon: const Icon(Icons.send_rounded),
-                label: const Text('Send Message', style: TextStyle(fontWeight: FontWeight.w900)),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFB7FF18),
-                  foregroundColor: const Color(0xFF06110D),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                ),
-              ),
-            ),
-          ],
+  void _chatWithPassenger(String name, {String? rideId, String? passengerPhone}) {
+    final user = auth.currentUser;
+    final currentUserId = user?.uid ?? 'driver_user';
+    final currentUserName = user?.displayName ?? 'Driver';
+    final actualRideId = (rideId != null && rideId.isNotEmpty) ? rideId : 'active_ride';
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ChatScreen(
+          rideId: actualRideId,
+          currentUserId: currentUserId,
+          currentUserRole: 'driver',
+          currentUserName: currentUserName,
+          otherUserName: name.isNotEmpty ? name : 'Passenger',
+          otherUserRole: 'passenger',
+          otherUserPhone: passengerPhone,
         ),
       ),
     );
@@ -7816,10 +8216,21 @@ class _HomeScreenState
       return;
     }
     try {
+      String driverPhone = user.phoneNumber ?? '';
+      if (driverPhone.trim().isEmpty) {
+        try {
+          final dDoc = await firestore.collection('users').doc(user.uid).get();
+          driverPhone = dDoc.data()?['phone']?.toString() ?? '';
+          if (driverPhone.trim().isEmpty) {
+            final dDoc2 = await firestore.collection('drivers').doc(user.uid).get();
+            driverPhone = dDoc2.data()?['phone']?.toString() ?? '';
+          }
+        } catch (_) {}
+      }
       final offer = <String, dynamic>{
         'driverId': user.uid,
         'driverName': user.displayName ?? 'Driver',
-        'driverPhone': user.phoneNumber ?? '',
+        'driverPhone': driverPhone,
         'fare': offeredFare,
         'status': 'pending',
         'createdAt': rtdb.ServerValue.timestamp,
@@ -7829,7 +8240,7 @@ class _HomeScreenState
         'driverOffers.${user.uid}': {
           'driverId': user.uid,
           'driverName': user.displayName ?? 'Driver',
-          'driverPhone': user.phoneNumber ?? '',
+          'driverPhone': driverPhone,
           'fare': offeredFare,
           'status': 'pending',
         },
@@ -7906,6 +8317,7 @@ class _HomeScreenState
     final rating = (data['passengerRating'] ?? data['rating'] ?? '').toString();
     final tripCount = (data['passengerTrips'] ?? data['completedTrips'] ?? '').toString();
     final rideType = (data['rideType'] ?? 'Ride').toString();
+    final paymentMethod = (data['paymentMethod'] ?? 'Cash').toString();
     final distanceMeters = pickupPoint == null ? null : Geolocator.distanceBetween(
       currentLocation.latitude, currentLocation.longitude,
       pickupPoint.latitude, pickupPoint.longitude,
@@ -8051,6 +8463,19 @@ class _HomeScreenState
                       const SizedBox(width: 7),
                       Expanded(child: Text(passengerName, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700))),
                       Text(rideType, style: const TextStyle(fontSize: 12, color: Colors.black54)),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(color: const Color(0xFFE1F5FE), borderRadius: BorderRadius.circular(4)),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            buildPaymentMethodIcon(paymentMethod, size: 14),
+                            const SizedBox(width: 4),
+                            Text(paymentMethod, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF0277BD))),
+                          ],
+                        ),
+                      ),
                     ]),
                     if (rating.isNotEmpty || tripCount.isNotEmpty) ...[
                       const SizedBox(height: 3),
@@ -9461,65 +9886,48 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
     );
   }
 
-  void _callPassenger(String phone) {
-    _showMessage(phone.isNotEmpty ? 'Calling $phone...' : 'Calling passenger...');
+  Future<void> _callPassenger(String phone) async {
+    String passengerPhone = phone.trim();
+    if (passengerPhone.isEmpty) {
+      passengerPhone = activeRideData?['passengerPhone']?.toString() ?? '';
+    }
+    if (passengerPhone.isEmpty) {
+      try {
+        final doc = await firestore.collection('rides').doc(widget.rideId).get();
+        if (doc.exists) {
+          passengerPhone = doc.data()?['passengerPhone']?.toString() ?? '';
+          final passengerId = doc.data()?['passengerId']?.toString();
+          if (passengerPhone.isEmpty && passengerId != null && passengerId.isNotEmpty) {
+            final uDoc = await firestore.collection('users').doc(passengerId).get();
+            passengerPhone = uDoc.data()?['phone']?.toString() ?? '';
+          }
+        }
+      } catch (e) {
+        debugPrint('Error fetching passenger phone: $e');
+      }
+    }
+    if (mounted) {
+      await launchNativePhoneApp(passengerPhone, context);
+    }
   }
 
   void _chatWithPassenger(String name) {
-    final messageController = TextEditingController();
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: const Color(0xFF06110D),
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(18, 18, 18, MediaQuery.of(ctx).viewInsets.bottom + 18),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Text('Chat with $name', style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)),
-                const Spacer(),
-                IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close_rounded, color: Colors.white70)),
-              ],
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: messageController,
-              style: const TextStyle(color: Colors.white),
-              decoration: InputDecoration(
-                hintText: 'Type your message...',
-                hintStyle: const TextStyle(color: Colors.white38),
-                filled: true,
-                fillColor: const Color(0xFF10221C),
-                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: Color(0x335EFF9A))),
-                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: Color(0xFFB7FF18))),
-              ),
-            ),
-            const SizedBox(height: 14),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton.icon(
-                onPressed: () {
-                  final txt = messageController.text.trim();
-                  Navigator.pop(ctx);
-                  if (txt.isNotEmpty) {
-                    _showMessage('Message sent to $name: "$txt"');
-                  }
-                },
-                icon: const Icon(Icons.send_rounded),
-                label: const Text('Send Message', style: TextStyle(fontWeight: FontWeight.w900)),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFB7FF18),
-                  foregroundColor: const Color(0xFF06110D),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                ),
-              ),
-            ),
-          ],
+    final user = auth.currentUser;
+    final currentUserId = user?.uid ?? 'driver_user';
+    final currentUserName = user?.displayName ?? 'Driver';
+    final passengerPhone = activeRideData?['passengerPhone']?.toString() ?? '';
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ChatScreen(
+          rideId: widget.rideId,
+          currentUserId: currentUserId,
+          currentUserRole: 'driver',
+          currentUserName: currentUserName,
+          otherUserName: name.isNotEmpty ? name : 'Passenger',
+          otherUserRole: 'passenger',
+          otherUserPhone: passengerPhone,
         ),
       ),
     );
@@ -9869,18 +10277,15 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  InkWell(
+                  ChatIconWithBadge(
+                    rideId: widget.rideId,
+                    currentUserId: auth.currentUser?.uid ?? 'driver_user',
+                    currentUserRole: 'driver',
+                    size: 44,
+                    backgroundColor: const Color(0xFF86E329),
+                    iconColor: const Color(0xFF06110D),
+                    icon: Icons.chat_bubble_rounded,
                     onTap: () => _chatWithPassenger(passengerName),
-                    borderRadius: BorderRadius.circular(22),
-                    child: Container(
-                      width: 44,
-                      height: 44,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFF86E329),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.chat_bubble_rounded, color: Color(0xFF06110D), size: 22),
-                    ),
                   ),
                 ],
               ),
@@ -9937,6 +10342,7 @@ class PassengerLiveTrackingScreen extends StatefulWidget {
   final String? vehiclePlate;
   final String? driverRating;
   final String? driverPhoto;
+  final String? paymentMethod;
   final VoidCallback? onCancelled;
 
   const PassengerLiveTrackingScreen({
@@ -9953,6 +10359,7 @@ class PassengerLiveTrackingScreen extends StatefulWidget {
     this.vehiclePlate,
     this.driverRating,
     this.driverPhoto,
+    this.paymentMethod,
     this.onCancelled,
   });
 
@@ -10390,98 +10797,48 @@ class _PassengerLiveTrackingScreenState
     }
   }
 
-  void _makePhoneCall() {
-    final phone = _driverPhone.isNotEmpty ? _driverPhone : '03001234567';
-    _showSnackBar('Calling $phone...');
+  Future<void> _makePhoneCall() async {
+    String driverPhone = _driverPhone.trim();
+    if (driverPhone.isEmpty) {
+      try {
+        final doc = await FirebaseFirestore.instance.collection('rides').doc(widget.rideId).get();
+        if (doc.exists) {
+          driverPhone = doc.data()?['driverPhone']?.toString() ?? '';
+          final driverId = doc.data()?['driverId']?.toString() ?? widget.driverId;
+          if (driverPhone.isEmpty && driverId != null && driverId.isNotEmpty) {
+            final dDoc = await FirebaseFirestore.instance.collection('users').doc(driverId).get();
+            driverPhone = dDoc.data()?['phone']?.toString() ?? '';
+            if (driverPhone.isEmpty) {
+              final dDoc2 = await FirebaseFirestore.instance.collection('drivers').doc(driverId).get();
+              driverPhone = dDoc2.data()?['phone']?.toString() ?? '';
+            }
+          }
+        }
+      } catch (e) {
+        debugPrint('Error fetching driver phone: $e');
+      }
+    }
+    if (mounted) {
+      await launchNativePhoneApp(driverPhone, context);
+    }
   }
 
   void _openChatModal() {
-    final messageController = TextEditingController();
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          20,
-          20,
-          MediaQuery.of(ctx).viewInsets.bottom + 20,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const CircleAvatar(
-                  backgroundColor: Color(0xFF86E33B),
-                  child: Icon(Icons.person, color: Colors.white),
-                ),
-                const SizedBox(width: 12),
-                Text(
-                  'Chat with $_driverName',
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const Spacer(),
-                IconButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  icon: const Icon(Icons.close),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.grey.shade100,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                '$_driverName: "I am on my way to your pickup point."',
-                style: const TextStyle(fontSize: 14, color: Colors.black87),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: messageController,
-                    decoration: InputDecoration(
-                      hintText: 'Type a message...',
-                      filled: true,
-                      fillColor: Colors.grey.shade100,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(24),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                CircleAvatar(
-                  backgroundColor: const Color(0xFF86E33B),
-                  child: IconButton(
-                    icon: const Icon(Icons.send, color: Colors.white, size: 20),
-                    onPressed: () {
-                      if (messageController.text.trim().isNotEmpty) {
-                        _showSnackBar('Message sent to $_driverName');
-                        Navigator.pop(ctx);
-                      }
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ],
+    final user = FirebaseAuth.instance.currentUser;
+    final currentUserId = user?.uid ?? 'passenger_user';
+    final currentUserName = user?.displayName ?? 'Passenger';
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ChatScreen(
+          rideId: widget.rideId,
+          currentUserId: currentUserId,
+          currentUserRole: 'passenger',
+          currentUserName: currentUserName,
+          otherUserName: _driverName.isNotEmpty ? _driverName : 'Driver',
+          otherUserRole: 'driver',
+          otherUserPhone: _driverPhone,
         ),
       ),
     );
@@ -10600,28 +10957,23 @@ class _PassengerLiveTrackingScreenState
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      RichText(
-                        textAlign: TextAlign.center,
-                        text: TextSpan(
-                          style: const TextStyle(
-                            fontSize: 16,
-                            color: Colors.black87,
-                            height: 1.3,
-                          ),
-                          children: [
-                            TextSpan(
-                              text: '$_driverName accepted your request for ',
-                            ),
-                            TextSpan(
-                              text: 'PKR${_fare.toInt()}',
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              '$_driverName accepted your request for PKR${_fare.toInt()}',
+                              textAlign: TextAlign.center,
                               style: const TextStyle(
-                                fontWeight: FontWeight.w900,
-                                color: Colors.black,
+                                fontSize: 16,
+                                color: Colors.black87,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
-                            const TextSpan(text: '.'),
-                          ],
-                        ),
+                          ),
+                          const SizedBox(width: 8),
+                          buildPaymentMethodIcon(widget.paymentMethod ?? 'Cash', size: 16),
+                        ],
                       ),
                       const SizedBox(height: 4),
                       Text(
@@ -10756,22 +11108,16 @@ class _PassengerLiveTrackingScreenState
 
                           const Spacer(),
 
-                          // Chat Button (Green Circle with Message Icon)
-                          GestureDetector(
+                          // Chat Button (Green Circle with Message Icon & Unread Badge)
+                          ChatIconWithBadge(
+                            rideId: widget.rideId,
+                            currentUserId: FirebaseAuth.instance.currentUser?.uid ?? 'passenger_user',
+                            currentUserRole: 'passenger',
+                            size: 48,
+                            backgroundColor: const Color(0xFF86E33B),
+                            iconColor: Colors.white,
+                            icon: Icons.chat_bubble,
                             onTap: _openChatModal,
-                            child: Container(
-                              width: 48,
-                              height: 48,
-                              decoration: const BoxDecoration(
-                                color: Color(0xFF86E33B), // Vibrant green matching image
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.chat_bubble,
-                                color: Colors.white,
-                                size: 22,
-                              ),
-                            ),
                           ),
                           const SizedBox(width: 12),
 
@@ -10801,6 +11147,770 @@ class _PassengerLiveTrackingScreenState
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/* ============================================================
+   CHAT ICON WITH UNREAD BADGE WIDGET
+============================================================ */
+
+class ChatIconWithBadge extends StatelessWidget {
+  final String rideId;
+  final String currentUserId;
+  final String currentUserRole;
+  final VoidCallback onTap;
+  final Color backgroundColor;
+  final Color iconColor;
+  final double size;
+  final IconData icon;
+
+  const ChatIconWithBadge({
+    super.key,
+    required this.rideId,
+    required this.currentUserId,
+    required this.currentUserRole,
+    required this.onTap,
+    this.backgroundColor = const Color(0xFF86E33B),
+    this.iconColor = Colors.white,
+    this.size = 48,
+    this.icon = Icons.chat_bubble,
+  });
+
+  rtdb.DatabaseReference get _chatRef {
+    try {
+      return rtdb.FirebaseDatabase.instance.ref('chats/$rideId');
+    } catch (_) {
+      return rtdb.FirebaseDatabase.instanceFor(
+        app: Firebase.app(),
+        databaseURL: 'https://ride-app-61076-default-rtdb.firebaseio.com',
+      ).ref('chats/$rideId');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (rideId.isEmpty) {
+      return _buildIconButton(0);
+    }
+
+    return StreamBuilder<rtdb.DatabaseEvent>(
+      stream: _chatRef.onValue,
+      builder: (context, snapshot) {
+        int unreadCount = 0;
+        if (snapshot.hasData && snapshot.data?.snapshot.value != null) {
+          final data = snapshot.data!.snapshot.value;
+          if (data is Map) {
+            final messagesMap = data['messages'];
+            final lastReadMap = data['lastRead'];
+            int lastReadTimestamp = 0;
+            if (lastReadMap is Map && lastReadMap[currentUserId] != null) {
+              final lr = lastReadMap[currentUserId];
+              if (lr is int) {
+                lastReadTimestamp = lr;
+              } else if (lr is num) {
+                lastReadTimestamp = lr.toInt();
+              }
+            }
+
+            if (messagesMap is Map) {
+              messagesMap.forEach((key, value) {
+                if (value is Map) {
+                  final senderId = value['senderId']?.toString() ?? '';
+                  final senderRole = value['senderRole']?.toString() ?? '';
+                  final ts = value['timestamp'];
+                  int msgTime = 0;
+                  if (ts is int) {
+                    msgTime = ts;
+                  } else if (ts is num) {
+                    msgTime = ts.toInt();
+                  }
+
+                  final isMe = (currentUserId.isNotEmpty && senderId == currentUserId) ||
+                      (currentUserRole.isNotEmpty && senderRole == currentUserRole);
+
+                  if (!isMe && msgTime > lastReadTimestamp) {
+                    unreadCount++;
+                  }
+                }
+              });
+            }
+          }
+        }
+
+        return _buildIconButton(unreadCount);
+      },
+    );
+  }
+
+  Widget _buildIconButton(int unreadCount) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              color: backgroundColor,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              icon,
+              color: iconColor,
+              size: size * 0.48,
+            ),
+          ),
+          if (unreadCount > 0)
+            Positioned(
+              top: -2,
+              right: -2,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFF3B30),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 2),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Colors.black26,
+                      blurRadius: 4,
+                      offset: Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Center(
+                  child: Text(
+                    unreadCount > 99 ? '99+' : '$unreadCount',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      height: 1.0,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/* ============================================================
+   CHAT SCREEN
+============================================================ */
+
+class ChatScreen extends StatefulWidget {
+  final String rideId;
+  final String currentUserId;
+  final String currentUserRole; // 'passenger' or 'driver'
+  final String currentUserName;
+  final String otherUserName;
+  final String otherUserRole; // 'driver' or 'passenger'
+  final String? otherUserPhone;
+
+  const ChatScreen({
+    super.key,
+    required this.rideId,
+    required this.currentUserId,
+    required this.currentUserRole,
+    required this.currentUserName,
+    required this.otherUserName,
+    required this.otherUserRole,
+    this.otherUserPhone,
+  });
+
+  @override
+  State<ChatScreen> createState() => _ChatScreenState();
+}
+
+class _ChatScreenState extends State<ChatScreen> {
+  final TextEditingController _messageController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+  bool _isSending = false;
+  late final Stream<rtdb.DatabaseEvent> _messagesStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _messagesStream = _messagesRef.onValue;
+    _markAsRead();
+  }
+
+  rtdb.DatabaseReference get _messagesRef {
+    try {
+      return rtdb.FirebaseDatabase.instance.ref('chats/${widget.rideId}/messages');
+    } catch (_) {
+      return rtdb.FirebaseDatabase.instanceFor(
+        app: Firebase.app(),
+        databaseURL: 'https://ride-app-61076-default-rtdb.firebaseio.com',
+      ).ref('chats/${widget.rideId}/messages');
+    }
+  }
+
+  rtdb.DatabaseReference get _lastReadRef {
+    try {
+      return rtdb.FirebaseDatabase.instance.ref('chats/${widget.rideId}/lastRead/${widget.currentUserId}');
+    } catch (_) {
+      return rtdb.FirebaseDatabase.instanceFor(
+        app: Firebase.app(),
+        databaseURL: 'https://ride-app-61076-default-rtdb.firebaseio.com',
+      ).ref('chats/${widget.rideId}/lastRead/${widget.currentUserId}');
+    }
+  }
+
+  void _markAsRead() {
+    if (widget.rideId.isEmpty || widget.currentUserId.isEmpty) return;
+    try {
+      _lastReadRef.set(rtdb.ServerValue.timestamp);
+    } catch (e) {
+      debugPrint('Error marking chat as read: $e');
+    }
+  }
+
+  // Quick message presets for ride chat
+  List<String> get _quickReplies {
+    if (widget.currentUserRole == 'driver') {
+      return [
+        "I'm on my way!",
+        "I've arrived at pickup.",
+        "Please wait 2 minutes.",
+        "Where are you standing?",
+        "OK, got it!",
+      ];
+    } else {
+      return [
+        "I'm coming out now.",
+        "Please wait a moment.",
+        "Where are you parked?",
+        "I'm at the pickup point.",
+        "OK, thanks!",
+      ];
+    }
+  }
+
+  void _scrollToBottom() {
+    if (_scrollController.hasClients) {
+      Future.delayed(const Duration(milliseconds: 150), () {
+        if (_scrollController.hasClients) {
+          _scrollController.animateTo(
+            _scrollController.position.maxScrollExtent,
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOut,
+          );
+        }
+      });
+    }
+  }
+
+  Future<void> _sendMessage([String? presetText]) async {
+    final text = (presetText ?? _messageController.text).trim();
+    if (text.isEmpty || _isSending) return;
+
+    if (presetText == null) {
+      _messageController.clear();
+    }
+
+    setState(() {
+      _isSending = true;
+    });
+
+    try {
+      final newMessageRef = _messagesRef.push();
+      await newMessageRef.set({
+        'id': newMessageRef.key,
+        'senderId': widget.currentUserId,
+        'senderRole': widget.currentUserRole,
+        'senderName': widget.currentUserName,
+        'text': text,
+        'timestamp': rtdb.ServerValue.timestamp,
+      });
+
+      _scrollToBottom();
+    } catch (e) {
+      debugPrint('Error sending message: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to send message: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSending = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _makeCall() async {
+    String phone = widget.otherUserPhone?.trim() ?? '';
+    if (phone.isEmpty && widget.rideId.isNotEmpty) {
+      try {
+        final doc = await FirebaseFirestore.instance.collection('rides').doc(widget.rideId).get();
+        if (doc.exists) {
+          final data = doc.data();
+          if (widget.otherUserRole == 'passenger') {
+            phone = data?['passengerPhone']?.toString() ?? '';
+            final passengerId = data?['passengerId']?.toString();
+            if (phone.isEmpty && passengerId != null && passengerId.isNotEmpty) {
+              final uDoc = await FirebaseFirestore.instance.collection('users').doc(passengerId).get();
+              phone = uDoc.data()?['phone']?.toString() ?? '';
+            }
+          } else {
+            phone = data?['driverPhone']?.toString() ?? '';
+            final driverId = data?['driverId']?.toString();
+            if (phone.isEmpty && driverId != null && driverId.isNotEmpty) {
+              final uDoc = await FirebaseFirestore.instance.collection('users').doc(driverId).get();
+              phone = uDoc.data()?['phone']?.toString() ?? '';
+              if (phone.isEmpty) {
+                final dDoc = await FirebaseFirestore.instance.collection('drivers').doc(driverId).get();
+                phone = dDoc.data()?['phone']?.toString() ?? '';
+              }
+            }
+          }
+        }
+      } catch (e) {
+        debugPrint('Error fetching phone for chat call: $e');
+      }
+    }
+    if (mounted) {
+      await launchNativePhoneApp(phone, context);
+    }
+  }
+
+  String _formatTime(dynamic timestamp) {
+    if (timestamp == null) return '';
+    DateTime dt;
+    if (timestamp is int) {
+      dt = DateTime.fromMillisecondsSinceEpoch(timestamp);
+    } else {
+      dt = DateTime.now();
+    }
+    final hour = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+    final minute = dt.minute.toString().padLeft(2, '0');
+    final period = dt.hour >= 12 ? 'PM' : 'AM';
+    return '$hour:$minute $period';
+  }
+
+  @override
+  void dispose() {
+    _markAsRead();
+    _messageController.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDriver = widget.currentUserRole == 'driver';
+    final primaryColor = isDriver ? const Color(0xFF0052FF) : const Color(0xFF86E33B);
+    final primaryDarkColor = isDriver ? const Color(0xFF0038B8) : const Color(0xFF6BBD27);
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF4F6F8),
+      appBar: AppBar(
+        elevation: 1,
+        shadowColor: Colors.black12,
+        backgroundColor: const Color(0xFF06110D),
+        foregroundColor: Colors.white,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: Row(
+          children: [
+            Stack(
+              children: [
+                CircleAvatar(
+                  radius: 20,
+                  backgroundColor: primaryColor,
+                  child: Icon(
+                    widget.otherUserRole == 'driver'
+                        ? Icons.directions_car_rounded
+                        : Icons.person_rounded,
+                    color: Colors.white,
+                    size: 22,
+                  ),
+                ),
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF00E676),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: const Color(0xFF06110D), width: 1.5),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.otherUserName,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    '${widget.otherUserRole.toUpperCase()} • Live Ride Chat',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Colors.white.withOpacity(0.7),
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            icon: Container(
+              padding: const EdgeInsets.all(7),
+              decoration: BoxDecoration(
+                color: primaryColor.withOpacity(0.2),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(Icons.call_rounded, color: primaryColor, size: 20),
+            ),
+            onPressed: _makeCall,
+            tooltip: 'Call ${widget.otherUserName}',
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            // Ride banner
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              color: const Color(0xFF10221C),
+              child: Row(
+                children: [
+                  const Icon(Icons.security_rounded, size: 16, color: Color(0xFF86E33B)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Keep communications within the app for safety & security.',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Colors.white.withOpacity(0.8),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // Messages Stream
+            Expanded(
+              child: StreamBuilder<rtdb.DatabaseEvent>(
+                stream: _messagesStream,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
+                    return const Center(
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    );
+                  }
+
+                  if (snapshot.hasError) {
+                    return Center(
+                      child: Text(
+                        'Error loading chat: ${snapshot.error}',
+                        style: const TextStyle(color: Colors.red),
+                      ),
+                    );
+                  }
+
+                  final data = snapshot.data?.snapshot.value;
+                  final List<Map<String, dynamic>> messages = [];
+
+                  if (data != null && data is Map) {
+                    data.forEach((key, value) {
+                      if (value is Map) {
+                        messages.add(Map<String, dynamic>.from(value));
+                      }
+                    });
+
+                    messages.sort((a, b) {
+                      final tA = a['timestamp'] ?? 0;
+                      final tB = b['timestamp'] ?? 0;
+                      return (tA as int).compareTo(tB as int);
+                    });
+                  }
+
+                  if (messages.isEmpty) {
+                    return Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(32.0),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(20),
+                              decoration: BoxDecoration(
+                                color: primaryColor.withOpacity(0.1),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                Icons.chat_bubble_outline_rounded,
+                                size: 48,
+                                color: primaryColor,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              'Start chatting with ${widget.otherUserName}',
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.black87,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Send a message or tap one of the quick replies below.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: Colors.grey.shade600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }
+
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    _scrollToBottom();
+                    _markAsRead();
+                  });
+
+                  return ListView.builder(
+                    controller: _scrollController,
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    itemCount: messages.length,
+                    itemBuilder: (context, index) {
+                      final msg = messages[index];
+                      final senderId = msg['senderId']?.toString() ?? '';
+                      final senderRole = msg['senderRole']?.toString() ?? '';
+                      final isMe = senderId == widget.currentUserId ||
+                          senderRole == widget.currentUserRole;
+                      final text = msg['text']?.toString() ?? '';
+                      final timeStr = _formatTime(msg['timestamp']);
+
+                      return _buildMessageBubble(
+                        text: text,
+                        timeStr: timeStr,
+                        isMe: isMe,
+                        isDriver: isDriver,
+                        primaryColor: primaryColor,
+                        primaryDarkColor: primaryDarkColor,
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+
+            // Quick replies scrollable bar
+            SizedBox(
+              height: 40,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                itemCount: _quickReplies.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                itemBuilder: (context, index) {
+                  final replyText = _quickReplies[index];
+                  return ActionChip(
+                    backgroundColor: Colors.white,
+                    side: BorderSide(color: Colors.grey.shade300),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    label: Text(
+                      replyText,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.grey.shade800,
+                      ),
+                    ),
+                    onPressed: () => _sendMessage(replyText),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 8),
+
+            // Input field bar
+            Container(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black12,
+                    blurRadius: 8,
+                    offset: Offset(0, -2),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade100,
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: Colors.grey.shade300),
+                      ),
+                      child: TextField(
+                        controller: _messageController,
+                        textCapitalization: TextCapitalization.sentences,
+                        minLines: 1,
+                        maxLines: 4,
+                        decoration: const InputDecoration(
+                          hintText: 'Type a message...',
+                          hintStyle: TextStyle(fontSize: 14, color: Colors.grey),
+                          contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                          border: InputBorder.none,
+                        ),
+                        onSubmitted: (_) => _sendMessage(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  GestureDetector(
+                    onTap: _isSending ? null : () => _sendMessage(),
+                    child: CircleAvatar(
+                      radius: 22,
+                      backgroundColor: isDriver ? const Color(0xFF0052FF) : const Color(0xFF86E33B),
+                      child: _isSending
+                          ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                          : Icon(
+                        Icons.send_rounded,
+                        color: isDriver ? Colors.white : const Color(0xFF06110D),
+                        size: 20,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMessageBubble({
+    required String text,
+    required String timeStr,
+    required bool isMe,
+    required bool isDriver,
+    required Color primaryColor,
+    required Color primaryDarkColor,
+  }) {
+    return Align(
+      alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 4),
+        constraints: BoxConstraints(
+          maxWidth: MediaQuery.of(context).size.width * 0.75,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: isMe
+              ? (isDriver ? const Color(0xFF0052FF) : const Color(0xFF86E33B))
+              : Colors.white,
+          borderRadius: BorderRadius.only(
+            topLeft: const Radius.circular(16),
+            topRight: const Radius.circular(16),
+            bottomLeft: Radius.circular(isMe ? 16 : 4),
+            bottomRight: Radius.circular(isMe ? 4 : 16),
+          ),
+          boxShadow: const [
+            BoxShadow(
+              color: Colors.black12,
+              blurRadius: 3,
+              offset: Offset(0, 1),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              text,
+              style: TextStyle(
+                fontSize: 15,
+                height: 1.3,
+                color: isMe
+                    ? (isDriver ? Colors.white : const Color(0xFF06110D))
+                    : Colors.black87,
+                fontWeight: isMe && !isDriver ? FontWeight.w600 : FontWeight.normal,
+              ),
+            ),
+            if (timeStr.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    timeStr,
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: isMe
+                          ? (isDriver ? Colors.white70 : Colors.black54)
+                          : Colors.grey.shade600,
+                    ),
+                  ),
+                  if (isMe) ...[
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.done_all_rounded,
+                      size: 13,
+                      color: isDriver ? Colors.white70 : Colors.black54,
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

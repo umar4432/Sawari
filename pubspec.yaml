@@ -46,6 +46,9 @@ flutter:
     - assests/red marker.png
     - assests/green marker.png
     - assests/driver marker.png
+    - assests/cash.png
+    - assests/easypaisa.png
+    - assests/jazzcash.png
 
 flutter_launcher_icons:
   android: true

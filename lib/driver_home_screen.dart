@@ -465,6 +465,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                 data['rideType'] ??
                     'Car';
 
+            final paymentMethod =
+                (data['paymentMethod'] ??
+                    'Cash').toString();
+
             return Card(
               margin:
                   const EdgeInsets.only(
@@ -518,15 +522,62 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                           ),
                         ),
 
-                        Text(
-                          'Rs. $fare',
+                        Column(
+                          crossAxisAlignment:
+                              CrossAxisAlignment.end,
 
-                          style:
-                              const TextStyle(
-                            fontSize: 17,
-                            fontWeight:
-                                FontWeight.bold,
-                          ),
+                          children: [
+
+                            Text(
+                              'Rs. $fare',
+
+                              style:
+                                  const TextStyle(
+                                fontSize: 17,
+                                fontWeight:
+                                    FontWeight.bold,
+                              ),
+                            ),
+
+                            const SizedBox(height: 2),
+
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFE1F5FE),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(3),
+                                    child: Image.asset(
+                                      paymentMethod == 'EasyPaisa'
+                                          ? 'assests/easypaisa.png'
+                                          : paymentMethod == 'JazzCash'
+                                              ? 'assests/jazzcash.png'
+                                              : 'assests/cash.png',
+                                      width: 14,
+                                      height: 14,
+                                      fit: BoxFit.contain,
+                                      errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    paymentMethod,
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                      color: Color(0xFF0277BD),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
