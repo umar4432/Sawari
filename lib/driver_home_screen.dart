@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'services/notification_service.dart';
 
 class DriverHomeScreen extends StatefulWidget {
   const DriverHomeScreen({super.key});
@@ -18,6 +19,15 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
 
   bool isOnline = false;
   bool loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final user = _auth.currentUser;
+    if (user != null) {
+      NotificationService.saveTokenToDatabase(user.uid);
+    }
+  }
 
   /* ============================================================
      DRIVER ONLINE / OFFLINE

@@ -16,6 +16,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import 'firebase_options.dart';
+import 'services/notification_service.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /* ============================================================
@@ -73,6 +74,9 @@ Future<void> main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
+
+  // Initialize Firebase Cloud Messaging (FCM) Notification Service
+  await NotificationService.initialize();
 
   runApp(const RideApp());
 }
@@ -263,6 +267,9 @@ class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
 
   Future<Widget> _homeForUser(User user) async {
+    // Save/Update FCM Push Notification Token for authenticated user/driver
+    NotificationService.saveTokenToDatabase(user.uid);
+
     final firestore = FirebaseFirestore.instance;
     final driverDoc = await firestore.collection('drivers').doc(user.uid).get();
 
