@@ -23,7 +23,7 @@ dependencies:
   firebase_auth: ^6.6.1
   cloud_firestore: ^6.9.0
   firebase_messaging: ^16.7.1
-  flutter_local_notifications: ^23.2.0
+  flutter_local_notifications: ^18.0.1
 
   # Directions API
   http: ^1.6.0

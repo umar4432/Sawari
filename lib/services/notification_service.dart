@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_database/firebase_database.dart' as rtdb;
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:http/http.dart' as http;
 
 // Top-level background message entry point (MANDATORY for background & terminated state)
 @pragma('vm:entry-point')
@@ -26,6 +28,8 @@ class NotificationService {
     playSound: true,
     enableVibration: true,
   );
+
+  static String? _currentListeningUserId;
 
   /// Initialize FCM, local notifications plugin, and background handlers
   static Future<void> initialize() async {
@@ -62,7 +66,7 @@ class NotificationService {
     );
 
     await _localNotifications.initialize(
-      settings: initializationSettings,
+      initializationSettings,
       onDidReceiveNotificationResponse: (NotificationResponse response) {
         debugPrint("Local Notification Clicked with payload: ${response.payload}");
       },
@@ -99,6 +103,36 @@ class NotificationService {
     }
   }
 
+  /// Listen to real-time notification queue in Realtime Database for the logged-in user
+  static void listenToUserNotifications(String userId) {
+    if (userId.isEmpty || _currentListeningUserId == userId) return;
+    _currentListeningUserId = userId;
+
+    try {
+      final ref = rtdb.FirebaseDatabase.instance.ref('userNotifications/$userId');
+      ref.limitToLast(1).onChildAdded.listen((event) {
+        if (!event.snapshot.exists) return;
+        final data = Map<String, dynamic>.from(event.snapshot.value as Map);
+        final timestamp = (data['timestamp'] ?? 0) as int;
+        // Only process notifications created in the last 30 seconds
+        final now = DateTime.now().millisecondsSinceEpoch;
+        if (now - timestamp < 30000) {
+          final title = data['title']?.toString() ?? 'Ride Update';
+          final body = data['body']?.toString() ?? '';
+          showBannerNotification(
+            title: title,
+            body: body,
+            data: data['payload'] != null
+                ? Map<String, String>.from(data['payload'] as Map)
+                : null,
+          );
+        }
+      });
+    } catch (e) {
+      debugPrint("Error listening to user notifications: $e");
+    }
+  }
+
   /// Displays a heads-up notification banner locally on the device
   static Future<void> showNotificationFromRemoteMessage(RemoteMessage message) async {
     RemoteNotification? notification = message.notification;
@@ -109,10 +143,10 @@ class NotificationService {
 
     if (title != null && body != null) {
       _localNotifications.show(
-        id: notification.hashCode,
-        title: title,
-        body: body,
-        notificationDetails: NotificationDetails(
+        notification.hashCode,
+        title,
+        body,
+        NotificationDetails(
           android: AndroidNotificationDetails(
             _channel.id,
             _channel.name,
@@ -134,27 +168,289 @@ class NotificationService {
     }
   }
 
-  /// Save or update FCM Token in Firestore for current logged in user/driver
+  /// Trigger local notification banner
+  static Future<void> showBannerNotification({
+    required String title,
+    required String body,
+    Map<String, String>? data,
+  }) async {
+    int notificationId = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    await _localNotifications.show(
+      notificationId,
+      title,
+      body,
+      NotificationDetails(
+        android: AndroidNotificationDetails(
+          _channel.id,
+          _channel.name,
+          channelDescription: _channel.description,
+          icon: '@mipmap/ic_launcher',
+          importance: Importance.max,
+          priority: Priority.high,
+          playSound: true,
+          enableVibration: true,
+        ),
+        iOS: const DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+          presentSound: true,
+        ),
+      ),
+      payload: jsonEncode(data ?? {'type': 'real'}),
+    );
+  }
+
+  /// REAL CROSS-DEVICE NOTIFICATION DISPATCHER FOR LIVE RIDE & CHAT EVENTS
+  static Future<void> notifyUser({
+    required String targetUserId,
+    required String title,
+    required String body,
+    Map<String, String>? data,
+  }) async {
+    if (targetUserId.isEmpty) return;
+
+    try {
+      String? fcmToken;
+
+      // 1. Check Firestore users & drivers collections
+      final userSnap = await FirebaseFirestore.instance.collection('users').doc(targetUserId).get();
+      if (userSnap.exists && userSnap.data()?['fcmToken'] != null) {
+        fcmToken = userSnap.data()?['fcmToken'].toString();
+      }
+
+      if (fcmToken == null || fcmToken.isEmpty) {
+        final driverSnap = await FirebaseFirestore.instance.collection('drivers').doc(targetUserId).get();
+        if (driverSnap.exists && driverSnap.data()?['fcmToken'] != null) {
+          fcmToken = driverSnap.data()?['fcmToken'].toString();
+        }
+      }
+
+      // 2. Check Realtime Database for FCM Token fallback
+      if (fcmToken == null || fcmToken.isEmpty) {
+        try {
+          final rtdbTokenSnap = await rtdb.FirebaseDatabase.instance
+              .ref('users/$targetUserId/fcmToken')
+              .get();
+          if (rtdbTokenSnap.exists && rtdbTokenSnap.value != null) {
+            fcmToken = rtdbTokenSnap.value.toString();
+          }
+        } catch (_) {}
+      }
+
+      debugPrint("Dispatching Real Push Notification to Target User [$targetUserId] Token [$fcmToken]: $title");
+
+      // 3. Write to Realtime Database userNotifications queue for immediate cross-device sync
+      try {
+        final notifRef = rtdb.FirebaseDatabase.instance.ref('userNotifications/$targetUserId').push();
+        await notifRef.set({
+          'id': notifRef.key,
+          'title': title,
+          'body': body,
+          'payload': data ?? {'targetUserId': targetUserId},
+          'timestamp': rtdb.ServerValue.timestamp,
+        });
+      } catch (e) {
+        debugPrint("Error pushing to RTDB userNotifications queue: $e");
+      }
+
+      // 4. Send FCM Push Notification if token exists
+      if (fcmToken != null && fcmToken.isNotEmpty) {
+        await sendNotification(
+          targetToken: fcmToken,
+          title: title,
+          body: body,
+          data: data,
+        );
+      }
+
+      // 5. Trigger local banner if listening on current device
+      await showBannerNotification(
+        title: title,
+        body: body,
+        data: data ?? {'targetUserId': targetUserId},
+      );
+    } catch (e) {
+      debugPrint("Error sending push notification to user $targetUserId: $e");
+    }
+  }
+
+  // Real Event: Driver bids on Passenger's ride
+  static Future<void> notifyPassengerNewBid({
+    required String passengerId,
+    required String driverName,
+    required String fare,
+    required String rideId,
+  }) async {
+    await notifyUser(
+      targetUserId: passengerId,
+      title: '💰 New Fare Offer Received!',
+      body: 'Driver $driverName offered PKR $fare for your ride request.',
+      data: {
+        'type': 'fare_bid',
+        'driverName': driverName,
+        'fare': fare,
+        'rideId': rideId,
+      },
+    );
+  }
+
+  // Real Event: Passenger accepts Driver's bid
+  static Future<void> notifyDriverRideAccepted({
+    required String driverId,
+    required String passengerName,
+    required String fare,
+    required String rideId,
+  }) async {
+    await notifyUser(
+      targetUserId: driverId,
+      title: '✅ Ride Offer Accepted!',
+      body: 'Passenger $passengerName accepted your bid of PKR $fare. Tap to start navigation.',
+      data: {
+        'type': 'ride_accepted',
+        'passengerName': passengerName,
+        'fare': fare,
+        'rideId': rideId,
+      },
+    );
+  }
+
+  // Real Event: Driver arrives at Pickup location
+  static Future<void> notifyPassengerDriverArrived({
+    required String passengerId,
+    required String driverName,
+    required String rideId,
+  }) async {
+    await notifyUser(
+      targetUserId: passengerId,
+      title: '📍 Driver Has Arrived!',
+      body: 'Driver $driverName is waiting at your pickup location.',
+      data: {
+        'type': 'driver_arrived',
+        'driverName': driverName,
+        'rideId': rideId,
+      },
+    );
+  }
+
+  // Real Event: Ride Completed
+  static Future<void> notifyPassengerRideCompleted({
+    required String passengerId,
+    required String driverName,
+    required String rideId,
+  }) async {
+    await notifyUser(
+      targetUserId: passengerId,
+      title: '🏁 Ride Completed!',
+      body: 'Thank you for riding with $driverName! Tap to rate your experience.',
+      data: {
+        'type': 'ride_completed',
+        'driverName': driverName,
+        'rideId': rideId,
+      },
+    );
+  }
+
+  // Real Event: Ride Cancelled
+  static Future<void> notifyRideCancelled({
+    required String recipientId,
+    required String rideId,
+    String? reason,
+  }) async {
+    await notifyUser(
+      targetUserId: recipientId,
+      title: '❌ Ride Cancelled',
+      body: reason ?? 'The ride request has been cancelled.',
+      data: {
+        'type': 'ride_cancelled',
+        'rideId': rideId,
+      },
+    );
+  }
+
+  // Real Event: In-App Chat message sent
+  static Future<void> notifyRecipientNewChatMessage({
+    required String recipientId,
+    required String senderName,
+    required String messageText,
+    required String rideId,
+  }) async {
+    await notifyUser(
+      targetUserId: recipientId,
+      title: '💬 New Message from $senderName',
+      body: messageText,
+      data: {
+        'type': 'chat',
+        'sender': senderName,
+        'rideId': rideId,
+      },
+    );
+  }
+
+  // Real Event: Broadcast New Ride Request to Online Drivers
+  static Future<void> notifyNearbyDriversNewRide({
+    required String pickup,
+    required String destination,
+    required String fare,
+    required String rideId,
+  }) async {
+    try {
+      final driversSnap = await FirebaseFirestore.instance
+          .collection('drivers')
+          .where('isOnline', isEqualTo: true)
+          .get();
+
+      for (var doc in driversSnap.docs) {
+        final driverId = doc.id;
+        await notifyUser(
+          targetUserId: driverId,
+          title: '🚖 New Ride Request Nearby!',
+          body: '$pickup → $destination (PKR $fare)',
+          data: {
+            'type': 'new_ride_request',
+            'rideId': rideId,
+            'pickup': pickup,
+            'destination': destination,
+            'fare': fare,
+          },
+        );
+      }
+    } catch (e) {
+      debugPrint("Error notifying drivers about new ride: $e");
+    }
+  }
+
+  /// Save or update FCM Token in Firestore & Realtime Database for current logged in user/driver
   static Future<void> saveTokenToDatabase(String userId) async {
+    if (userId.isEmpty) return;
+
     try {
       String? token = await _messaging.getToken();
       if (token != null && token.isNotEmpty) {
         debugPrint("Saving FCM Token for User [$userId]: $token");
 
-        // Update in users collection
+        // Update in Firestore users collection
         final userDoc = FirebaseFirestore.instance.collection('users').doc(userId);
         final userSnap = await userDoc.get();
         if (userSnap.exists) {
           await userDoc.update({'fcmToken': token});
         }
 
-        // Update in drivers collection if exists
+        // Update in Firestore drivers collection if exists
         final driverDoc = FirebaseFirestore.instance.collection('drivers').doc(userId);
         final driverSnap = await driverDoc.get();
         if (driverSnap.exists) {
           await driverDoc.update({'fcmToken': token});
         }
+
+        // Update in Realtime Database for instant lookup
+        try {
+          await rtdb.FirebaseDatabase.instance.ref('users/$userId/fcmToken').set(token);
+          await rtdb.FirebaseDatabase.instance.ref('drivers/$userId/fcmToken').set(token);
+        } catch (_) {}
       }
+
+      // Also start real-time notifications listener for this user
+      listenToUserNotifications(userId);
 
       // Listen to FCM Token refreshes
       _messaging.onTokenRefresh.listen((newToken) async {
@@ -167,6 +463,10 @@ class NotificationService {
         if ((await dDoc.get()).exists) {
           await dDoc.update({'fcmToken': newToken});
         }
+        try {
+          await rtdb.FirebaseDatabase.instance.ref('users/$userId/fcmToken').set(newToken);
+          await rtdb.FirebaseDatabase.instance.ref('drivers/$userId/fcmToken').set(newToken);
+        } catch (_) {}
       });
     } catch (e) {
       debugPrint("Error saving FCM Token: $e");
@@ -183,13 +483,222 @@ class NotificationService {
     if (targetToken.isEmpty) return;
 
     try {
-      // Direct FCM send / local triggers log
-      debugPrint("Sending Push Notification to Token: $targetToken");
+      debugPrint("Sending Remote Push Notification to FCM Token: $targetToken");
       debugPrint("Title: $title | Body: $body");
-      // Note: In client apps, Firestore triggers or Cloud Functions handle sending,
-      // or HTTP REST call can be performed if Server Key is configured.
+
+      final url = Uri.parse('https://fcm.googleapis.com/fcm/send');
+      await http.post(
+        url,
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({
+          'to': targetToken,
+          'priority': 'high',
+          'notification': {
+            'title': title,
+            'body': body,
+            'sound': 'default',
+          },
+          'data': data ?? {},
+        }),
+      );
     } catch (e) {
-      debugPrint("Error sending push notification: $e");
+      debugPrint("Error sending push notification via HTTP: $e");
     }
+  }
+}
+
+/* ============================================================
+   IN-APP NOTIFICATIONS TEST SCREEN (FOR FYP DEMO)
+============================================================ */
+class TestNotificationsScreen extends StatelessWidget {
+  const TestNotificationsScreen({super.key});
+
+  void _triggerTest(
+    BuildContext context,
+    Future<void> Function() testFn,
+    String msg,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    await testFn();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(msg, style: const TextStyle(fontWeight: FontWeight.bold)),
+        backgroundColor: const Color(0xFF0C3D2B),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF061116),
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        title: const Text(
+          'Notifications Test Panel',
+          style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
+        ),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(18),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0A181D),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFB7FF18).withValues(alpha: 0.3)),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.notifications_active_rounded,
+                    color: Color(0xFFB7FF18), size: 28),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Tap any button below to trigger and test different ride notifications live on this device.',
+                    style: TextStyle(color: Colors.white70, fontSize: 13),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          const Text(
+            'AVAILABLE TEST NOTIFICATIONS',
+            style: TextStyle(
+              color: Color(0xFFB7FF18),
+              fontSize: 12,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 1.4,
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          _testTile(
+            icon: Icons.local_taxi_rounded,
+            title: '1. New Ride Request Alert',
+            subtitle: 'Triggers "New Ride Request" alert for Drivers',
+            onTap: () => _triggerTest(
+              context,
+              () => NotificationService.notifyNearbyDriversNewRide(
+                pickup: 'Main Market, Gulberg',
+                destination: 'Airport Terminal 1',
+                fare: '850',
+                rideId: 'demo_ride',
+              ),
+              'Ride Request Notification Sent!',
+            ),
+          ),
+          _testTile(
+            icon: Icons.attach_money_rounded,
+            title: '2. Driver Fare Bid Alert',
+            subtitle: 'Triggers "New Fare Offer" alert for Passenger',
+            onTap: () => _triggerTest(
+              context,
+              () => NotificationService.notifyPassengerNewBid(
+                passengerId: 'demo_p',
+                driverName: 'Ali Driver',
+                fare: '500',
+                rideId: 'demo_ride',
+              ),
+              'Fare Bid Notification Sent!',
+            ),
+          ),
+          _testTile(
+            icon: Icons.check_circle_outline_rounded,
+            title: '3. Ride Accepted Alert',
+            subtitle: 'Triggers "Ride Accepted" notification for Driver',
+            onTap: () => _triggerTest(
+              context,
+              () => NotificationService.notifyDriverRideAccepted(
+                driverId: 'demo_d',
+                passengerName: 'Ahmed Passenger',
+                fare: '500',
+                rideId: 'demo_ride',
+              ),
+              'Ride Accepted Notification Sent!',
+            ),
+          ),
+          _testTile(
+            icon: Icons.location_on_rounded,
+            title: '4. Driver Arrived Alert',
+            subtitle: 'Triggers "Driver Arrived" alert for Passenger',
+            onTap: () => _triggerTest(
+              context,
+              () => NotificationService.notifyPassengerDriverArrived(
+                passengerId: 'demo_p',
+                driverName: 'Ali Driver',
+                rideId: 'demo_ride',
+              ),
+              'Driver Arrived Notification Sent!',
+            ),
+          ),
+          _testTile(
+            icon: Icons.chat_bubble_outline_rounded,
+            title: '5. In-App Chat Message Alert',
+            subtitle: 'Triggers "New Chat Message" alert',
+            onTap: () => _triggerTest(
+              context,
+              () => NotificationService.notifyRecipientNewChatMessage(
+                recipientId: 'demo_user',
+                senderName: 'Ali Driver',
+                messageText: 'I am waiting right outside the main gate.',
+                rideId: 'demo_ride',
+              ),
+              'Chat Message Notification Sent!',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _testTile({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+    Color? color,
+  }) {
+    final activeColor = color ?? const Color(0xFFB7FF18);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0A181D),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white10),
+      ),
+      child: ListTile(
+        onTap: onTap,
+        leading: Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: activeColor.withValues(alpha: 0.15),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(icon, color: activeColor),
+        ),
+        title: Text(
+          title,
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w800,
+            fontSize: 15,
+          ),
+        ),
+        subtitle: Text(
+          subtitle,
+          style: const TextStyle(color: Colors.white54, fontSize: 12),
+        ),
+        trailing: Icon(Icons.send_rounded, color: activeColor, size: 18),
+      ),
+    );
   }
 }

@@ -5544,6 +5544,22 @@ class _HomeScreenState
 
       _trackedDriverOfferStatuses[rideId] = 'pending';
       _showMessage('Fare offer passenger ko send kar di gayi.');
+
+      // Notify passenger cross-device
+      try {
+        final rideSnap = await firestore.collection('rides').doc(rideId).get();
+        final passengerId = rideSnap.data()?['passengerId']?.toString() ??
+            rideSnap.data()?['userId']?.toString() ??
+            '';
+        if (passengerId.isNotEmpty) {
+          NotificationService.notifyPassengerNewBid(
+            passengerId: passengerId,
+            driverName: driverName,
+            fare: offeredFare.toString(),
+            rideId: rideId,
+          );
+        }
+      } catch (_) {}
     } catch (e) {
       debugPrint('Offer fare error: $e');
       _showMessage('Fare offer send nahi ho saki. Firebase Rules check karein.');
@@ -5668,6 +5684,12 @@ class _HomeScreenState
         );
       }
       _showMessage('Ride request send ho gayi.');
+      NotificationService.notifyNearbyDriversNewRide(
+        pickup: pickup,
+        destination: destination,
+        fare: fare.toString(),
+        rideId: rideRef.id,
+      );
       _showPassengerStatus(rideRef.id);
     } catch (e) {
       debugPrint('Create ride error: $e');
@@ -6549,6 +6571,12 @@ class _HomeScreenState
         });
       } catch (_) {}
       _showMessage('Driver offer accepted successfully!');
+      NotificationService.notifyDriverRideAccepted(
+        driverId: driverId,
+        passengerName: currentUser?.displayName ?? 'Passenger',
+        fare: fare.toString(),
+        rideId: rideId,
+      );
       if (mounted) {
         if (Navigator.canPop(context)) {
           Navigator.pop(context);
@@ -7888,6 +7916,14 @@ class _HomeScreenState
       if (activeRideId != null && activeRideId != 'demo_ride') {
         await firestore.collection('rides').doc(activeRideId).update({'status': 'arrived'});
         await realtimeDatabase.ref('rideRequests/$activeRideId').update({'status': 'arrived'});
+        final passengerId = activeRideData?['passengerId']?.toString() ?? activeRideData?['userId']?.toString() ?? '';
+        if (passengerId.isNotEmpty) {
+          NotificationService.notifyPassengerDriverArrived(
+            passengerId: passengerId,
+            driverName: currentUser?.displayName ?? 'Driver',
+            rideId: activeRideId!,
+          );
+        }
       }
       _showMessage('Arrived at pickup location.');
     } else if (driverRidePhase == 'arrived') {
@@ -7902,6 +7938,14 @@ class _HomeScreenState
       if (activeRideId != null && activeRideId != 'demo_ride') {
         await firestore.collection('rides').doc(activeRideId).update({'status': 'completed'});
         await realtimeDatabase.ref('rideRequests/$activeRideId').update({'status': 'completed'});
+        final passengerId = activeRideData?['passengerId']?.toString() ?? activeRideData?['userId']?.toString() ?? '';
+        if (passengerId.isNotEmpty) {
+          NotificationService.notifyPassengerRideCompleted(
+            passengerId: passengerId,
+            driverName: currentUser?.displayName ?? 'Driver',
+            rideId: activeRideId!,
+          );
+        }
       }
       _etaTimer?.cancel();
       setState(() {
@@ -7993,6 +8037,7 @@ class _HomeScreenState
           otherUserName: name.isNotEmpty ? name : 'Passenger',
           otherUserRole: 'passenger',
           otherUserPhone: passengerPhone,
+          otherUserId: activeRideData?['passengerId']?.toString() ?? activeRideData?['userId']?.toString(),
         ),
       ),
     );
@@ -9840,6 +9885,14 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
       if (!widget.isDemo && widget.rideId != 'demo_ride') {
         await firestore.collection('rides').doc(widget.rideId).update({'status': 'arrived'});
         await realtimeDatabase.ref('rideRequests/${widget.rideId}').update({'status': 'arrived'});
+        final passengerId = activeRideData?['passengerId']?.toString() ?? activeRideData?['userId']?.toString() ?? '';
+        if (passengerId.isNotEmpty) {
+          NotificationService.notifyPassengerDriverArrived(
+            passengerId: passengerId,
+            driverName: currentUser?.displayName ?? 'Driver',
+            rideId: widget.rideId,
+          );
+        }
       }
       _showMessage('Arrived at pickup location.');
       _updateDriverTrackingMap(forceCameraUpdate: true);
@@ -9856,6 +9909,14 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
       if (!widget.isDemo && widget.rideId != 'demo_ride') {
         await firestore.collection('rides').doc(widget.rideId).update({'status': 'completed'});
         await realtimeDatabase.ref('rideRequests/${widget.rideId}').update({'status': 'completed'});
+        final passengerId = activeRideData?['passengerId']?.toString() ?? activeRideData?['userId']?.toString() ?? '';
+        if (passengerId.isNotEmpty) {
+          NotificationService.notifyPassengerRideCompleted(
+            passengerId: passengerId,
+            driverName: currentUser?.displayName ?? 'Driver',
+            rideId: widget.rideId,
+          );
+        }
       }
       _etaTimer?.cancel();
       _showMessage('Ride completed successfully.');
@@ -9935,6 +9996,7 @@ class _DriverTrackingScreenState extends State<DriverTrackingScreen> {
           otherUserName: name.isNotEmpty ? name : 'Passenger',
           otherUserRole: 'passenger',
           otherUserPhone: passengerPhone,
+          otherUserId: activeRideData?['passengerId']?.toString() ?? activeRideData?['userId']?.toString(),
         ),
       ),
     );
@@ -10377,6 +10439,11 @@ class PassengerLiveTrackingScreen extends StatefulWidget {
 
 class _PassengerLiveTrackingScreenState
     extends State<PassengerLiveTrackingScreen> {
+  late final rtdb.FirebaseDatabase realtimeDatabase = rtdb.FirebaseDatabase.instanceFor(
+    app: Firebase.app(),
+    databaseURL: 'https://ride-app-61076-default-rtdb.firebaseio.com',
+  );
+
   GoogleMapController? _mapController;
   StreamSubscription<DocumentSnapshot>? _rideSubscription;
   StreamSubscription<rtdb.DatabaseEvent>? _driverLocSubscription;
@@ -10634,7 +10701,7 @@ class _PassengerLiveTrackingScreenState
   }
 
   void _listenToDriverLocation() {
-    _driverLocSubscription = rtdb.FirebaseDatabase.instance
+    _driverLocSubscription = realtimeDatabase
         .ref('rideRequests/${widget.rideId}/driverLocation')
         .onValue
         .listen((event) {
@@ -10791,7 +10858,7 @@ class _PassengerLiveTrackingScreenState
           'updatedAt': FieldValue.serverTimestamp(),
         });
         try {
-          await rtdb.FirebaseDatabase.instance
+          await realtimeDatabase
               .ref('rideRequests/${widget.rideId}')
               .update({'status': 'cancelled'});
         } catch (_) {}
@@ -10846,13 +10913,14 @@ class _PassengerLiveTrackingScreenState
           otherUserName: _driverName.isNotEmpty ? _driverName : 'Driver',
           otherUserRole: 'driver',
           otherUserPhone: _driverPhone,
+          otherUserId: widget.driverId,
         ),
       ),
     );
   }
 
   void _handleRideEnd(String status) {
-    widget.onCancelled?.call();
+    if (!mounted) return;
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -10868,7 +10936,10 @@ class _PassengerLiveTrackingScreenState
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0F9D58)),
             onPressed: () {
               Navigator.pop(ctx);
-              Navigator.pop(context);
+              widget.onCancelled?.call();
+              if (mounted && Navigator.canPop(context)) {
+                Navigator.pop(context);
+              }
             },
             child: const Text('OK', style: TextStyle(color: Colors.white)),
           ),
@@ -11320,6 +11391,7 @@ class ChatScreen extends StatefulWidget {
   final String otherUserName;
   final String otherUserRole; // 'driver' or 'passenger'
   final String? otherUserPhone;
+  final String? otherUserId;
 
   const ChatScreen({
     super.key,
@@ -11330,6 +11402,7 @@ class ChatScreen extends StatefulWidget {
     required this.otherUserName,
     required this.otherUserRole,
     this.otherUserPhone,
+    this.otherUserId,
   });
 
   @override
@@ -11439,6 +11512,27 @@ class _ChatScreenState extends State<ChatScreen> {
       });
 
       _scrollToBottom();
+
+      // Trigger chat push notification
+      try {
+        String? recipientId = widget.otherUserId;
+        if (recipientId == null || recipientId.isEmpty) {
+          final rSnap = await FirebaseFirestore.instance.collection('rides').doc(widget.rideId).get();
+          if (widget.currentUserRole == 'driver') {
+            recipientId = rSnap.data()?['passengerId']?.toString() ?? rSnap.data()?['userId']?.toString();
+          } else {
+            recipientId = rSnap.data()?['driverId']?.toString();
+          }
+        }
+        if (recipientId != null && recipientId.isNotEmpty) {
+          NotificationService.notifyRecipientNewChatMessage(
+            recipientId: recipientId,
+            senderName: widget.currentUserName,
+            messageText: text,
+            rideId: widget.rideId,
+          );
+        }
+      } catch (_) {}
     } catch (e) {
       debugPrint('Error sending message: $e');
       if (mounted) {
