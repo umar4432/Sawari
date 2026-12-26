@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart' as rtdb;
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -30,6 +31,61 @@ class NotificationService {
   );
 
   static String? _currentListeningUserId;
+  static String _currentRole = 'Passenger';
+
+  /// Update active user role for notification filtering ('Passenger' or 'Driver')
+  static void setCurrentRole(String role) {
+    if (role.isNotEmpty) {
+      _currentRole = role;
+      debugPrint("NotificationService: Active role updated to: $_currentRole");
+    }
+  }
+
+  /// Get active user role
+  static String getCurrentRole() => _currentRole;
+
+  /// Role-based & target recipient notification filter
+  static bool isNotificationAllowedForRole(Map<String, dynamic> data) {
+    final currentUid = FirebaseAuth.instance.currentUser?.uid;
+    final targetUserId = (data['targetUserId'] ??
+            data['recipientId'] ??
+            data['passengerId'] ??
+            data['driverId'])
+        ?.toString();
+
+    // 1. Target User Check: If a target user ID is specified, ensure it matches current logged in user
+    if (targetUserId != null && targetUserId.isNotEmpty && currentUid != null) {
+      if (targetUserId != currentUid) {
+        debugPrint(
+            "Notification ignored: Target user ($targetUserId) != Current user ($currentUid)");
+        return false;
+      }
+    }
+
+    // 2. Role-based Access Control
+    final type = data['type']?.toString();
+    final role = _currentRole.toLowerCase();
+
+    if (type != null) {
+      // Driver-only notifications
+      if (type == 'new_ride_request' || type == 'ride_accepted') {
+        if (role != 'driver') {
+          debugPrint("Notification type '$type' blocked for role '$_currentRole'");
+          return false;
+        }
+      }
+
+      // Passenger-only notifications
+      if (type == 'fare_bid' || type == 'driver_arrived' || type == 'ride_completed') {
+        if (role != 'passenger') {
+          debugPrint("Notification type '$type' blocked for role '$_currentRole'");
+          return false;
+        }
+      }
+    }
+
+    return true;
+  }
 
   /// Initialize FCM, local notifications plugin, and background handlers
   static Future<void> initialize() async {
@@ -88,7 +144,12 @@ class NotificationService {
     // 4. Foreground Message Listener
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
       debugPrint("FCM Foreground Message Received: ${message.notification?.title}");
-      showNotificationFromRemoteMessage(message);
+      final data = Map<String, dynamic>.from(message.data);
+      if (isNotificationAllowedForRole(data)) {
+        showNotificationFromRemoteMessage(message);
+      } else {
+        debugPrint("Foreground notification filtered out for current user/role");
+      }
     });
 
     // 5. Handle app opened from background state via notification tap
@@ -119,13 +180,24 @@ class NotificationService {
         if (now - timestamp < 30000) {
           final title = data['title']?.toString() ?? 'Ride Update';
           final body = data['body']?.toString() ?? '';
-          showBannerNotification(
-            title: title,
-            body: body,
-            data: data['payload'] != null
-                ? Map<String, String>.from(data['payload'] as Map)
-                : null,
-          );
+          final payload = data['payload'] != null
+              ? Map<String, dynamic>.from(data['payload'] as Map)
+              : <String, dynamic>{};
+
+          payload['targetUserId'] ??= userId;
+
+          if (isNotificationAllowedForRole(payload)) {
+            final stringData = Map<String, String>.from(
+              payload.map((k, v) => MapEntry(k.toString(), v.toString())),
+            );
+            showBannerNotification(
+              title: title,
+              body: body,
+              data: stringData,
+            );
+          } else {
+            debugPrint("Realtime notification skipped due to role/target mismatch");
+          }
         }
       });
     } catch (e) {
@@ -135,6 +207,12 @@ class NotificationService {
 
   /// Displays a heads-up notification banner locally on the device
   static Future<void> showNotificationFromRemoteMessage(RemoteMessage message) async {
+    final data = Map<String, dynamic>.from(message.data);
+    if (!isNotificationAllowedForRole(data)) {
+      debugPrint("Remote message ignored due to role or target mismatch");
+      return;
+    }
+
     RemoteNotification? notification = message.notification;
     AndroidNotification? android = message.notification?.android;
 
@@ -210,6 +288,9 @@ class NotificationService {
     if (targetUserId.isEmpty) return;
 
     try {
+      final payloadData = Map<String, String>.from(data ?? {});
+      payloadData['targetUserId'] = targetUserId;
+
       String? fcmToken;
 
       // 1. Check Firestore users & drivers collections
@@ -239,36 +320,40 @@ class NotificationService {
 
       debugPrint("Dispatching Real Push Notification to Target User [$targetUserId] Token [$fcmToken]: $title");
 
-      // 3. Write to Realtime Database userNotifications queue for immediate cross-device sync
+      // 3. Write to Realtime Database userNotifications queue for target user's immediate cross-device sync
       try {
         final notifRef = rtdb.FirebaseDatabase.instance.ref('userNotifications/$targetUserId').push();
         await notifRef.set({
           'id': notifRef.key,
           'title': title,
           'body': body,
-          'payload': data ?? {'targetUserId': targetUserId},
+          'payload': payloadData,
           'timestamp': rtdb.ServerValue.timestamp,
         });
       } catch (e) {
         debugPrint("Error pushing to RTDB userNotifications queue: $e");
       }
 
-      // 4. Send FCM Push Notification if token exists
+      // 4. Send FCM Push Notification if recipient token exists
       if (fcmToken != null && fcmToken.isNotEmpty) {
         await sendNotification(
           targetToken: fcmToken,
           title: title,
           body: body,
-          data: data,
+          data: payloadData,
         );
       }
 
-      // 5. Trigger local banner if listening on current device
-      await showBannerNotification(
-        title: title,
-        body: body,
-        data: data ?? {'targetUserId': targetUserId},
-      );
+      // 5. DO NOT trigger local banner on sender's device!
+      // Only display local banner if targetUserId IS the logged-in user on this device AND role permits
+      final currentUid = FirebaseAuth.instance.currentUser?.uid;
+      if (currentUid != null && targetUserId == currentUid && isNotificationAllowedForRole(payloadData)) {
+        await showBannerNotification(
+          title: title,
+          body: body,
+          data: payloadData,
+        );
+      }
     } catch (e) {
       debugPrint("Error sending push notification to user $targetUserId: $e");
     }
@@ -420,8 +505,12 @@ class NotificationService {
   }
 
   /// Save or update FCM Token in Firestore & Realtime Database for current logged in user/driver
-  static Future<void> saveTokenToDatabase(String userId) async {
+  static Future<void> saveTokenToDatabase(String userId, {String? role}) async {
     if (userId.isEmpty) return;
+
+    if (role != null && role.isNotEmpty) {
+      _currentRole = role;
+    }
 
     try {
       String? token = await _messaging.getToken();
@@ -586,11 +675,10 @@ class TestNotificationsScreen extends StatelessWidget {
             subtitle: 'Triggers "New Ride Request" alert for Drivers',
             onTap: () => _triggerTest(
               context,
-              () => NotificationService.notifyNearbyDriversNewRide(
-                pickup: 'Main Market, Gulberg',
-                destination: 'Airport Terminal 1',
-                fare: '850',
-                rideId: 'demo_ride',
+              () => NotificationService.showBannerNotification(
+                title: '🚖 New Ride Request Nearby!',
+                body: 'Main Market, Gulberg → Airport Terminal 1 (PKR 850)',
+                data: {'type': 'new_ride_request', 'rideId': 'demo_ride'},
               ),
               'Ride Request Notification Sent!',
             ),
@@ -601,11 +689,10 @@ class TestNotificationsScreen extends StatelessWidget {
             subtitle: 'Triggers "New Fare Offer" alert for Passenger',
             onTap: () => _triggerTest(
               context,
-              () => NotificationService.notifyPassengerNewBid(
-                passengerId: 'demo_p',
-                driverName: 'Ali Driver',
-                fare: '500',
-                rideId: 'demo_ride',
+              () => NotificationService.showBannerNotification(
+                title: '💰 New Fare Offer Received!',
+                body: 'Driver Ali Driver offered PKR 500 for your ride request.',
+                data: {'type': 'fare_bid', 'rideId': 'demo_ride'},
               ),
               'Fare Bid Notification Sent!',
             ),
@@ -616,11 +703,10 @@ class TestNotificationsScreen extends StatelessWidget {
             subtitle: 'Triggers "Ride Accepted" notification for Driver',
             onTap: () => _triggerTest(
               context,
-              () => NotificationService.notifyDriverRideAccepted(
-                driverId: 'demo_d',
-                passengerName: 'Ahmed Passenger',
-                fare: '500',
-                rideId: 'demo_ride',
+              () => NotificationService.showBannerNotification(
+                title: '✅ Ride Offer Accepted!',
+                body: 'Passenger Ahmed Passenger accepted your bid of PKR 500.',
+                data: {'type': 'ride_accepted', 'rideId': 'demo_ride'},
               ),
               'Ride Accepted Notification Sent!',
             ),
@@ -631,10 +717,10 @@ class TestNotificationsScreen extends StatelessWidget {
             subtitle: 'Triggers "Driver Arrived" alert for Passenger',
             onTap: () => _triggerTest(
               context,
-              () => NotificationService.notifyPassengerDriverArrived(
-                passengerId: 'demo_p',
-                driverName: 'Ali Driver',
-                rideId: 'demo_ride',
+              () => NotificationService.showBannerNotification(
+                title: '📍 Driver Has Arrived!',
+                body: 'Driver Ali Driver is waiting at your pickup location.',
+                data: {'type': 'driver_arrived', 'rideId': 'demo_ride'},
               ),
               'Driver Arrived Notification Sent!',
             ),
@@ -645,11 +731,10 @@ class TestNotificationsScreen extends StatelessWidget {
             subtitle: 'Triggers "New Chat Message" alert',
             onTap: () => _triggerTest(
               context,
-              () => NotificationService.notifyRecipientNewChatMessage(
-                recipientId: 'demo_user',
-                senderName: 'Ali Driver',
-                messageText: 'I am waiting right outside the main gate.',
-                rideId: 'demo_ride',
+              () => NotificationService.showBannerNotification(
+                title: '💬 New Message from Ali Driver',
+                body: 'I am waiting right outside the main gate.',
+                data: {'type': 'chat', 'rideId': 'demo_ride'},
               ),
               'Chat Message Notification Sent!',
             ),

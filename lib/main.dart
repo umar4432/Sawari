@@ -267,11 +267,14 @@ class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
 
   Future<Widget> _homeForUser(User user) async {
-    // Save/Update FCM Push Notification Token for authenticated user/driver
-    NotificationService.saveTokenToDatabase(user.uid);
-
     final firestore = FirebaseFirestore.instance;
     final driverDoc = await firestore.collection('drivers').doc(user.uid).get();
+
+    final isDriver = driverDoc.exists && (driverDoc.data()?['registrationComplete'] == true);
+    final initialRole = isDriver ? 'Driver' : 'Passenger';
+
+    // Save/Update FCM Push Notification Token for authenticated user/driver with active role
+    NotificationService.saveTokenToDatabase(user.uid, role: initialRole);
 
     if (driverDoc.exists) {
       final driverData = driverDoc.data() ?? <String, dynamic>{};
@@ -4393,6 +4396,7 @@ class _HomeScreenState
 
     selectedRole = widget.initialRole;
     selectedVehicle = widget.initialVehicle;
+    NotificationService.setCurrentRole(selectedRole);
 
     if (widget.demoDriverMode) {
       driverOnline = false;
@@ -4951,6 +4955,7 @@ class _HomeScreenState
                       selectedRole =
                       'Passenger';
                     });
+                    NotificationService.setCurrentRole('Passenger');
 
                     Navigator.pop(
                       sheetContext,
@@ -5040,6 +5045,7 @@ class _HomeScreenState
         selectedVehicle = vehicle;
         driverOnline = false;
       });
+      NotificationService.setCurrentRole('Driver');
 
       _showMessage('$vehicle selected. Driver mode ready.');
     } catch (e) {
@@ -8925,6 +8931,7 @@ class _HomeScreenState
                                 selectedVehicle = null;
                                 driverOnline = false;
                               });
+                              NotificationService.setCurrentRole('Passenger');
                             }
                           },
                           icon: Icon(isPassenger ? Icons.directions_car_rounded : Icons.person_rounded),

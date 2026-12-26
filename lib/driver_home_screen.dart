@@ -25,7 +25,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     super.initState();
     final user = _auth.currentUser;
     if (user != null) {
-      NotificationService.saveTokenToDatabase(user.uid);
+      NotificationService.saveTokenToDatabase(user.uid, role: 'Driver');
     }
   }
 
