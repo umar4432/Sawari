@@ -12,10 +12,13 @@
         android:label="Sawari"
         android:icon="@mipmap/ic_launcher">
 
-        <!-- FCM Default Notification Channel -->
+        <!-- FCM Default Notification Channel & Icon -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="high_importance_channel"/>
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@mipmap/ic_launcher"/>
 
         <!-- Google Maps API Key -->
         <meta-data
