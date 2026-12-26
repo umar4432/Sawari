@@ -17,6 +17,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 
 import 'firebase_options.dart';
 import 'services/notification_service.dart';
+import 'profile_screen.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /* ============================================================
@@ -1755,12 +1756,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
     return Scaffold(backgroundColor: const Color(0xFF061116), appBar: AppBar(backgroundColor: Colors.transparent, foregroundColor: Colors.white, elevation: 0, title: const Text('Settings', style: TextStyle(fontWeight: FontWeight.w900))), body: ListView(padding: const EdgeInsets.all(18), children: [
-      Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF0C3D2B), Color(0xFF071B20)]), borderRadius: BorderRadius.circular(22), border: Border.all(color: const Color(0x559CFF16))), child: Row(children: [const CircleAvatar(radius: 29, backgroundColor: Color(0xFFB7FF18), child: Icon(Icons.person, color: Colors.black, size: 31)), const SizedBox(width: 13), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(user?.displayName ?? 'Ride User', style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)), const SizedBox(height: 4), Text(user?.email ?? user?.phoneNumber ?? '', style: const TextStyle(color: Colors.white60), overflow: TextOverflow.ellipsis)]))])),
+      GestureDetector(
+        onTap: () {
+          Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileScreen()));
+        },
+        child: Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF0C3D2B), Color(0xFF071B20)]), borderRadius: BorderRadius.circular(22), border: Border.all(color: const Color(0x559CFF16))),
+          child: Row(
+            children: [
+              const CircleAvatar(radius: 29, backgroundColor: Color(0xFFB7FF18), child: Icon(Icons.person, color: Colors.black, size: 31)),
+              const SizedBox(width: 13),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(user?.displayName ?? 'Ride User', style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)), const SizedBox(height: 4), Text(user?.email ?? user?.phoneNumber ?? '', style: const TextStyle(color: Colors.white60), overflow: TextOverflow.ellipsis)])),
+              const Icon(Icons.edit_rounded, color: Color(0xFFB7FF18), size: 20),
+            ],
+          ),
+        ),
+      ),
       const SizedBox(height: 20), const Text('PREFERENCES', style: TextStyle(color: Color(0xFFB7FF18), fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 1.4)), const SizedBox(height: 8),
       _tile(Icons.notifications_none_rounded, 'Notifications', 'Ride updates and alerts', Switch(value: notifications, activeColor: const Color(0xFFB7FF18), onChanged: (v) => setState(() => notifications = v))),
       _tile(Icons.location_on_outlined, 'Location', 'Use location for nearby rides', Switch(value: location, activeColor: const Color(0xFFB7FF18), onChanged: (v) => setState(() => location = v))),
       const SizedBox(height: 8), const Text('ACCOUNT', style: TextStyle(color: Color(0xFFB7FF18), fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 1.4)), const SizedBox(height: 8),
-      _tile(Icons.person_outline_rounded, 'Profile', 'Your account information', null, onTap: () => showDialog(context: context, builder: (_) => AlertDialog(title: const Text('Profile'), content: Text('Name: ${user?.displayName ?? 'Not set'}\nEmail: ${user?.email ?? 'Not set'}\nPhone: ${user?.phoneNumber ?? 'Not set'}'), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))]))),
+      _tile(Icons.person_outline_rounded, 'Profile', 'View and edit your profile & picture', null, onTap: () {
+        Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileScreen()));
+      }),
       _tile(Icons.lock_outline_rounded, 'Privacy & Security', 'Account security', null, onTap: () => showDialog(context: context, builder: (_) => AlertDialog(title: const Text('Privacy & Security'), content: const Text('Your account is protected by Firebase Authentication.'), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))]))),
     ]));
   }
@@ -8833,6 +8852,17 @@ class _HomeScreenState
                   child: Column(
                     children: [
                       ListTile(
+                        onTap: () {
+                          Navigator.pop(dialogContext);
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => ProfileScreen(
+                                initialRole: selectedRole.toLowerCase(),
+                              ),
+                            ),
+                          );
+                        },
                         leading: Container(
                           width: 48,
                           height: 48,
@@ -8850,12 +8880,30 @@ class _HomeScreenState
                           user?.email ?? user?.phoneNumber ?? '',
                           style: const TextStyle(color: Colors.white54),
                         ),
+                        trailing: const Icon(Icons.chevron_right_rounded, color: Color(0xFFB7FF18)),
                       ),
                       const Divider(color: Colors.white12),
                       Expanded(
                         child: SingleChildScrollView(
                           child: Column(
                             children: [
+                              _menuTile(
+                                dialogContext,
+                                Icons.person_rounded,
+                                'My Profile',
+                                'View and edit profile & picture',
+                                    () {
+                                  Navigator.pop(dialogContext);
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => ProfileScreen(
+                                        initialRole: selectedRole.toLowerCase(),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
                               _menuTile(
                                 dialogContext,
                                 Icons.history_rounded,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'services/notification_service.dart';
+import 'profile_screen.dart';
 
 class DriverHomeScreen extends StatefulWidget {
   const DriverHomeScreen({super.key});
@@ -196,6 +197,20 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
 
         actions: [
           IconButton(
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const ProfileScreen(initialRole: 'driver'),
+                ),
+              );
+            },
+            icon: const Icon(
+              Icons.person_rounded,
+            ),
+            tooltip: 'Profile',
+          ),
+          IconButton(
             onPressed: () async {
               await _auth.signOut();
             },
@@ -232,14 +247,24 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                 child: Row(
                   children: [
 
-                    CircleAvatar(
-                      radius: 28,
+                    GestureDetector(
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const ProfileScreen(initialRole: 'driver'),
+                          ),
+                        );
+                      },
+                      child: CircleAvatar(
+                        radius: 28,
 
-                      child: Icon(
-                        isOnline
-                            ? Icons.directions_car
-                            : Icons.person,
-                        size: 30,
+                        child: Icon(
+                          isOnline
+                              ? Icons.directions_car
+                              : Icons.person,
+                          size: 30,
+                        ),
                       ),
                     ),
 
